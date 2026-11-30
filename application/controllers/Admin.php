@@ -3292,6 +3292,17 @@ class Admin extends CI_Controller
             return;
         }
 
+        if ($param1 == 'actualizar_receptor' && $param2 != '') {
+            $result = $this->crud_model->update_receptor_venta_conteo($param2);
+            if (!empty($result['error'])) {
+                $this->session->set_flashdata('error_message', $result['error']);
+            } else {
+                $this->session->set_flashdata('flash_message', 'Datos del receptor actualizados.');
+            }
+            redirect(base_url() . 'admin/ajuste_inventario/detalle/'.$param2, 'refresh');
+            return;
+        }
+
         if ($param1 == 'facturar_fel' && $param2 != '') {
             $result = $this->crud_model->facturar_inventario_conteo($param2);
             if (!empty($result['error'])) {
@@ -3318,9 +3329,9 @@ class Admin extends CI_Controller
             if ($venta2 && (int)$venta2->FEL === 1) {
                 $this->session->set_flashdata('flash_message', 'Venta '.$sale_code.' creada y certificada con FEL.');
             } else {
-                $this->session->set_flashdata('flash_message', 'Venta '.$sale_code.' creada. Si FEL falló, puedes reemitir desde el detalle de la venta.');
+                $this->session->set_flashdata('flash_message', 'Venta '.$sale_code.' creada. Si FEL falló, puedes corregir el receptor y reemitir.');
             }
-            redirect(base_url() . 'admin/detalles_venta/'.$sale_code, 'refresh');
+            redirect(base_url() . 'admin/ajuste_inventario/detalle/'.$param2, 'refresh');
             return;
         }
 

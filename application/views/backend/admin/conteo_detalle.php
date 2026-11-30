@@ -202,28 +202,110 @@ $fel_enabled = ((int)$this->db->get_where('settings', array('type' => 'FEL'))->r
                         <span class="label label-light-warning label-inline ml-2" style="color:#000 !important;">Sin certificar</span>
                     <?php endif; ?>
                 </p>
+
+                <?php if ((int)$sale_fel->FEL !== 1): ?>
+                <form method="POST" action="<?php echo base_url();?>admin/ajuste_inventario/actualizar_receptor/<?php echo $conteo->code;?>" class="mb-4">
+                    <div class="alert alert-light border">
+                        Puedes corregir el receptor (NIT/CF) antes de emitir FEL.
+                    </div>
+                    <div class="row">
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label>NIT / CF</label>
+                                <input type="text" name="nit" class="form-control" value="<?php echo htmlspecialchars($sale_fel->nit);?>" required>
+                            </div>
+                        </div>
+                        <div class="col-md-5">
+                            <div class="form-group">
+                                <label>Nombre / Razón social</label>
+                                <input type="text" name="name" class="form-control" value="<?php echo htmlspecialchars($sale_fel->name);?>" required>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label>Teléfono</label>
+                                <input type="text" name="phone" class="form-control" value="<?php echo htmlspecialchars($sale_fel->phone);?>">
+                            </div>
+                        </div>
+                        <div class="col-md-8">
+                            <div class="form-group">
+                                <label>Dirección</label>
+                                <input type="text" name="address" class="form-control" value="<?php echo htmlspecialchars($sale_fel->address);?>">
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label class="d-block">CUI</label>
+                                <label class="checkbox">
+                                    <input type="checkbox" name="cui" value="1" <?php if((int)$sale_fel->cui === 1) echo 'checked';?>>
+                                    <span></span> Receptor con CUI
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    <input type="hidden" name="client_id" value="<?php echo (int)$sale_fel->client_id;?>">
+                    <button type="submit" class="btn btn-light-primary font-weight-bolder mr-2 mb-2">Guardar receptor</button>
+                    <a href="<?php echo base_url();?>admin/FEL/reemitir/<?php echo $sale_code;?>"
+                       class="btn btn-warning font-weight-bolder mb-2"
+                       onclick="return confirm('¿Emitir / reemitir FEL con estos datos de receptor?');">Emitir FEL</a>
+                </form>
+                <?php endif; ?>
+
                 <div class="d-flex flex-wrap">
                     <a href="<?php echo base_url();?>admin/detalles_venta/<?php echo $sale_code;?>"
                        class="btn btn-light-primary font-weight-bolder mr-2 mb-2">Ver venta</a>
                     <?php if ((int)$sale_fel->FEL === 1): ?>
                     <a href="<?php echo base_url();?>admin/export_pdf/ventaFEL/<?php echo $sale_code;?>" target="_blank"
                        class="btn btn-light-success font-weight-bolder mr-2 mb-2">PDF FEL</a>
-                    <?php else: ?>
-                    <a href="<?php echo base_url();?>admin/FEL/reemitir/<?php echo $sale_code;?>"
-                       class="btn btn-warning font-weight-bolder mb-2"
-                       onclick="return confirm('¿Emitir / reemitir FEL de esta venta?');">Emitir FEL</a>
                     <?php endif; ?>
                 </div>
             <?php elseif ($faltantes > 0): ?>
                 <p class="text-muted mb-3">
-                    Hay <b><?php echo $faltantes;?></b> producto(s) con faltante. Se creará una venta a Consumidor Final (CF)
-                    con el precio de venta, sin volver a descontar inventario, y se intentará certificar FEL.
+                    Hay <b><?php echo $faltantes;?></b> producto(s) con faltante. Puedes dejar CF o cambiar NIT/nombre
+                    antes de facturar. No se vuelve a descontar inventario.
                 </p>
-                <a href="<?php echo base_url();?>admin/ajuste_inventario/facturar_fel/<?php echo $conteo->code;?>"
-                   class="btn btn-success font-weight-bolder"
-                   onclick="return confirm('¿Crear venta y facturar con FEL los faltantes de este conteo?');">
-                    Facturar con FEL
-                </a>
+                <form method="POST" action="<?php echo base_url();?>admin/ajuste_inventario/facturar_fel/<?php echo $conteo->code;?>"
+                      onsubmit="return confirm('¿Crear venta y facturar con FEL los faltantes de este conteo?');">
+                    <div class="row">
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label>NIT / CF</label>
+                                <input type="text" name="nit" id="fel_nit" class="form-control" value="CF" required>
+                            </div>
+                        </div>
+                        <div class="col-md-5">
+                            <div class="form-group">
+                                <label>Nombre / Razón social</label>
+                                <input type="text" name="name" id="fel_name" class="form-control" value="Consumidor Final" required>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label>Teléfono</label>
+                                <input type="text" name="phone" id="fel_phone" class="form-control" value="">
+                            </div>
+                        </div>
+                        <div class="col-md-8">
+                            <div class="form-group">
+                                <label>Dirección</label>
+                                <input type="text" name="address" id="fel_address" class="form-control" value="Ciudad">
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label class="d-block">CUI</label>
+                                <label class="checkbox">
+                                    <input type="checkbox" name="cui" value="1">
+                                    <span></span> Receptor con CUI
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                    <input type="hidden" name="client_id" id="fel_client_id" value="0">
+                    <button type="submit" class="btn btn-success font-weight-bolder">
+                        Facturar con FEL
+                    </button>
+                </form>
             <?php else: ?>
                 <p class="text-muted mb-0">No hay faltantes en este conteo para facturar.</p>
             <?php endif; ?>

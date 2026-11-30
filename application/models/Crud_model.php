@@ -7240,6 +7240,35 @@ function new_change()
             if ($cliente) $cliente_type = (int)$cliente->type;
         }
 
+        // Receptor editable (CF por defecto, se puede cambiar)
+        $nit_post = trim((string)$this->input->post('nit'));
+        $name_post = trim((string)$this->input->post('name'));
+        $phone_post = trim((string)$this->input->post('phone'));
+        $address_post = trim((string)$this->input->post('address'));
+        $cui_post = ((int)$this->input->post('cui') === 1) ? 1 : 0;
+
+        if ($nit_post === '') {
+            $nit_post = ($cliente && !empty($cliente->nit)) ? $cliente->nit : 'CF';
+        }
+        $nit_post = str_replace(array('-', ' '), '', $nit_post);
+        if (strcasecmp($nit_post, 'C/F') === 0 || strcasecmp($nit_post, 'CF') === 0 || $nit_post === '') {
+            $nit_post = 'CF';
+        }
+
+        if ($name_post === '') {
+            if ($cliente) {
+                $name_post = trim($cliente->name.(isset($cliente->last_name) ? ', '.$cliente->last_name : ''));
+            } else {
+                $name_post = 'Consumidor Final';
+            }
+        }
+        if ($phone_post === '' && $cliente && !empty($cliente->phone)) {
+            $phone_post = $cliente->phone;
+        }
+        if ($address_post === '') {
+            $address_post = ($cliente && !empty($cliente->address)) ? $cliente->address : 'Ciudad';
+        }
+
         $producto = array();
         $total = 0;
         $num_products = 0;
@@ -7317,14 +7346,14 @@ function new_change()
             'estado' => 2,
             'type' => $cliente_type,
             'client_id' => $client_id > 0 ? $client_id : 0,
-            'name' => $cliente ? trim($cliente->name.(isset($cliente->last_name) ? ', '.$cliente->last_name : '')) : 'Consumidor Final',
-            'nit' => $cliente && !empty($cliente->nit) ? str_replace('-', '', $cliente->nit) : 'CF',
-            'phone' => $cliente && !empty($cliente->phone) ? $cliente->phone : '',
-            'address' => $cliente && !empty($cliente->address) ? $cliente->address : 'Ciudad',
+            'name' => $name_post,
+            'nit' => $nit_post,
+            'phone' => $phone_post,
+            'address' => $address_post,
             'factura' => 1,
             'details' => 'Factura FEL por faltantes de conteo '.$code,
             'FEL' => 0,
-            'cui' => 0
+            'cui' => $cui_post
         );
 
         $this->db->insert('sales', $data);
@@ -7337,6 +7366,54 @@ function new_change()
         $this->insert_notification($message, base64_encode('admin/detalles_venta/'.$sale_code), 'ver_ventas', 'Ventas_update');
 
         return array('ok' => true, 'sale_code' => $sale_code, 'total' => $data['total'], 'num_products' => $num_products);
+    }
+
+    /**
+     * Actualiza datos del receptor (NIT/CF/nombre) de la venta ligada al conteo,
+     * solo si aún no está certificada FEL.
+     */
+    function update_receptor_venta_conteo($code)
+    {
+        $this->ensure_inventario_conteo_tables();
+        $header = $this->get_conteo_by_code($code);
+        if (!$header || empty($header->sale_code)) {
+            return array('error' => 'Este conteo no tiene venta asociada.');
+        }
+
+        $sale = $this->db->get_where('sales', array('code' => $header->sale_code))->row();
+        if (!$sale) {
+            return array('error' => 'Venta no encontrada.');
+        }
+        if ((int)$sale->FEL === 1) {
+            return array('error' => 'La venta ya está certificada FEL; no se puede cambiar el receptor.');
+        }
+
+        $client_id = (int)$this->input->post('client_id');
+        $nit_post = trim((string)$this->input->post('nit'));
+        $name_post = trim((string)$this->input->post('name'));
+        $phone_post = trim((string)$this->input->post('phone'));
+        $address_post = trim((string)$this->input->post('address'));
+        $cui_post = ((int)$this->input->post('cui') === 1) ? 1 : 0;
+
+        if ($nit_post === '') $nit_post = 'CF';
+        $nit_post = str_replace(array('-', ' '), '', $nit_post);
+        if (strcasecmp($nit_post, 'C/F') === 0 || $nit_post === '') $nit_post = 'CF';
+        if ($name_post === '') $name_post = 'Consumidor Final';
+        if ($address_post === '') $address_post = 'Ciudad';
+
+        $upd = array(
+            'client_id' => $client_id > 0 ? $client_id : 0,
+            'nit' => $nit_post,
+            'name' => $name_post,
+            'phone' => $phone_post,
+            'address' => $address_post,
+            'cui' => $cui_post
+        );
+        $this->db->where('code', $header->sale_code);
+        $this->db->update('sales', $upd);
+
+        $this->insert_binnacle('Actualizó receptor de venta '.$header->sale_code.' (conteo '.$code.')');
+        return array('ok' => true, 'sale_code' => $header->sale_code);
     }
 
     /** Stock total del producto en todas las sucursales/bodega (antes de una compra). */
