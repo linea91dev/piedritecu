@@ -3343,6 +3343,23 @@ class Crud_model extends CI_Model {
         if ($client_id > 0) $cliente_type = $this->db->get_where('client',array('client_id'=>$client_id))->row()->type;
         $data['my']   = $cliente_type;
         $producto = array();
+
+        // Validar precio > 0 y no menor al costo según tipo de cliente
+        for ($i=0; $i < $num_products ; $i++) {
+            $cost_i = isset($cost[$i]) ? floatval($cost[$i]) : 0;
+            if ($cliente_type == 1) {
+                $sale_price = isset($price_my[$i]) ? floatval($price_my[$i]) : 0;
+            } elseif ($cliente_type == 3) {
+                $sale_price = isset($price_farma[$i]) ? floatval($price_farma[$i]) : 0;
+            } elseif ($cliente_type == 4) {
+                $sale_price = isset($price_ferretero[$i]) ? floatval($price_ferretero[$i]) : 0;
+            } else {
+                $sale_price = isset($price[$i]) ? floatval($price[$i]) : 0;
+            }
+            if ($sale_price <= 0 || $sale_price < $cost_i) {
+                return false;
+            }
+        }
         
         for ($i=0; $i < $num_products ; $i++) { 
             $producto_indi =  $this->db->get_where('products',array('products_id '=>$products[$i]))->row();

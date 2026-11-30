@@ -3567,10 +3567,16 @@ class Admin extends CI_Controller
             $sales = $this->db->get_where('sales', array('code'=>$param2));
         if($sales->num_rows() <= 0){
             $return = $this->crud_model->create_sale($param2, $param3);
+            if ($return === false) {
+                $this->session->set_flashdata('error_message', 'No se puede vender: hay productos con precio en 0 o menor al costo.');
+                echo 0;
+                redirect(base_url() . 'admin/nueva_venta/', 'refresh');
+                exit();
+            }
             $this->session->set_flashdata('flash_message' , "Venta realizada correctamente.");
             //aqui_ventas
             $venta = $this->db->get_where('sales',array('code'=>$param2))->row();
-            if($venta->FEL!=1){
+            if($venta && $venta->FEL!=1){
                 if($venta->credito == 1 ){
                  //   $this->validarXMLCambiaria($param2);
                 }
@@ -4920,18 +4926,14 @@ class Admin extends CI_Controller
         // Máximo vendible según stock de bodega (despacho)
         $max_ = $stock_bodega;
         foreach($data->result_array() as $row){
-            $precio = $this->crud_model->last_price($pro, $this->session->userdata('branch_id'));
-            $cost = $this->crud_model->last_cost($pro, $this->session->userdata('branch_id'));
-            $precio_farma = $this->db->get_Where('products', array('products_id'=>$pro))->row()->farma;
-           
-            if ($user_type != 1){ $min_cost_farma=$precio_farma; }else{$min_cost_farma=$cost;}
-            $precio_my = $this->db->get_Where('products', array('products_id'=>$pro))->row()->precio_mayorista; 
-            if ($user_type != 1){ $min_cost_my=$precio_my; }else{$min_cost_my=$cost;}
+            $precio = floatval($this->crud_model->last_price($pro, $this->session->userdata('branch_id')));
+            $cost = floatval($this->crud_model->last_cost($pro, $this->session->userdata('branch_id')));
             $prod_row = $this->db->get_Where('products', array('products_id'=>$pro))->row();
-            $precio_ferretero = isset($prod_row->precio_ferretero) ? $prod_row->precio_ferretero : 0;
-            if ($user_type != 1){ $min_cost_ferretero=$precio_ferretero; }else{$min_cost_ferretero=$cost;}
-            
-            $table = '<tr id="producto-'.$pro.'">
+            $precio_farma = $prod_row && isset($prod_row->farma) ? floatval($prod_row->farma) : 0;
+            $precio_my = $prod_row && isset($prod_row->precio_mayorista) ? floatval($prod_row->precio_mayorista) : 0;
+            $precio_ferretero = $prod_row && isset($prod_row->precio_ferretero) ? floatval($prod_row->precio_ferretero) : 0;
+            // min=0 evita "not focusable" en columnas ocultas; la validación real es por JS
+            $table = '<tr id="producto-'.$pro.'" data-stock-ok="1" data-price-ok="1">
             <td><span class="product_name">'.$row['name'].'</span> 
                 <input type="hidden"  id ="productoss-'.$pro.'" name="product[]" value="'.$row['products_id'].'">  
                 <input type="hidden"  id ="cost-'.$pro.'" name="cost[]" value="'.$cost.'"> 
@@ -4940,25 +4942,25 @@ class Admin extends CI_Controller
                 <input  class="form-control aumentar-'.$pro.'" type="number" min="1" max="'.$max_.'" style="width:70px" step="any" id="amount-'.$pro.'" name="amount[]" value="1" onchange="sum('.$pro.','.$pro.')" onInput="sum('.$pro.','.$pro.')"> 
                 <input type="hidden" id="max_vendidos-'.$pro.'" value="'.$max_.'"> </td>
             <td class="client-mn">
-                <input min="'.$min_cost_my.'" class="form-control" type="number" style="width:110px" step="any" id="price-'.$pro.'" name="price[]" value="'.$precio.'" onChange="sum('.$pro.','.$pro.',2)" onInput="sum('.$pro.','.$pro.',2)" autofocus>
+                <input min="0" class="form-control price-input" type="number" style="width:110px" step="any" id="price-'.$pro.'" name="price[]" value="'.number_format($precio,2,'.','').'" onChange="sum('.$pro.','.$pro.',2)" onInput="sum('.$pro.','.$pro.',2)">
                 <input type="hidden" id="precioProducto-'.$pro.'" value="'.$cost.'">
-                <input type="hidden" id="prPrice-'.$pro.'" value="'.$precio.'">
-                <input type="hidden" id="price_base-'.$pro.'" value="'.$precio.'">
+                <input type="hidden" id="prPrice-'.$pro.'" value="'.number_format($precio,2,'.','').'">
+                <input type="hidden" id="price_base-'.$pro.'" value="'.number_format($precio,2,'.','').'">
             </td>
             <td class="client-farma">
-                <input min="'.$min_cost_farma.'" class="form-control" type="number" style="width:110px" step="any" id="price_farma-'.$pro.'" name="price_farma[]" value="'.$precio_farma.'"  onChange="sum('.$pro.','.$pro.',4)" onInput="sum('.$pro.','.$pro.',4)" autofocus>
-                <input type="hidden" id="prPrice_farma-'.$pro.'" value="'.$precio_farma.'">
-                <input type="hidden" id="price_base_farma-'.$pro.'" value="'.$precio_farma.'">
+                <input min="0" class="form-control price-input" type="number" style="width:110px" step="any" id="price_farma-'.$pro.'" name="price_farma[]" value="'.number_format($precio_farma,2,'.','').'"  onChange="sum('.$pro.','.$pro.',4)" onInput="sum('.$pro.','.$pro.',4)">
+                <input type="hidden" id="prPrice_farma-'.$pro.'" value="'.number_format($precio_farma,2,'.','').'">
+                <input type="hidden" id="price_base_farma-'.$pro.'" value="'.number_format($precio_farma,2,'.','').'">
             </td>
             <td class="client-ferretero">
-                <input min="'.$min_cost_ferretero.'" class="form-control" type="number" style="width:110px" step="any" id="price_ferretero-'.$pro.'" name="price_ferretero[]" value="'.$precio_ferretero.'"  onChange="sum('.$pro.','.$pro.',5)" onInput="sum('.$pro.','.$pro.',5)" autofocus>
-                <input type="hidden" id="prPrice_ferretero-'.$pro.'" value="'.$precio_ferretero.'">
-                <input type="hidden" id="price_base_ferretero-'.$pro.'" value="'.$precio_ferretero.'">
+                <input min="0" class="form-control price-input" type="number" style="width:110px" step="any" id="price_ferretero-'.$pro.'" name="price_ferretero[]" value="'.number_format($precio_ferretero,2,'.','').'"  onChange="sum('.$pro.','.$pro.',5)" onInput="sum('.$pro.','.$pro.',5)">
+                <input type="hidden" id="prPrice_ferretero-'.$pro.'" value="'.number_format($precio_ferretero,2,'.','').'">
+                <input type="hidden" id="price_base_ferretero-'.$pro.'" value="'.number_format($precio_ferretero,2,'.','').'">
             </td>
             <td class="client-my">
-                <input min="'.$min_cost_my.'" class="form-control" type="number" style="width:110px" step="any" id="price_my-'.$pro.'" name="price_my[]" value="'.$precio_my.'"  onChange="sum('.$pro.','.$pro.',6)" onInput="sum('.$pro.','.$pro.',6)"  autofocus>
-                <input type="hidden" id="prPrice_my-'.$pro.'" value="'.$precio_my.'">
-                <input type="hidden" id="price_base_my-'.$pro.'" value="'.$precio_my.'">
+                <input min="0" class="form-control price-input" type="number" style="width:110px" step="any" id="price_my-'.$pro.'" name="price_my[]" value="'.number_format($precio_my,2,'.','').'"  onChange="sum('.$pro.','.$pro.',6)" onInput="sum('.$pro.','.$pro.',6)">
+                <input type="hidden" id="prPrice_my-'.$pro.'" value="'.number_format($precio_my,2,'.','').'">
+                <input type="hidden" id="price_base_my-'.$pro.'" value="'.number_format($precio_my,2,'.','').'">
             </td>
             <td>
                 <input min="0" class="form-control" type="number" style="width:90px" step="any" id="flete-'.$pro.'" name="flete[]" value="0" onChange="sum('.$pro.','.$pro.')" onInput="sum('.$pro.','.$pro.')">

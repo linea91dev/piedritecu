@@ -17,7 +17,7 @@
 
 </style>
 <div class="container-fluid">
-    <form class="form" action="<?php echo base_url().'admin/ventas/create/'.$code;?>" method="POST" enctype="multipart/form-data" id="sale_form" name='sale_form'>
+    <form class="form" action="<?php echo base_url().'admin/ventas/create/'.$code;?>" method="POST" enctype="multipart/form-data" id="sale_form" name='sale_form' novalidate>
         <div class="row">
             <div class="col-sm-12">
                 <div class="alert alert-warning">
@@ -605,20 +605,18 @@ function searchEmail() {
 function submitform(value) {
     var fPago = $('#metodo').val();
     var elementos = document.getElementsByClassName("product_name").length;
-    if ($("#sale_form")[0].checkValidity()) {
-        $("#sale_form").attr("action", "<?php echo base_url().'admin/ventas/create/'.$code;?>");
-        if (nw_credito && elementos > 0) {
-            $('.nueva_venta').attr('disabled', true);
-            print_recibo_voucher();
-        } else if ((fPago != '' && (user_type == '1' || rol == '4') && elementos > 0) || (fPago == '' && user_type != '1' && rol == '8' && elementos > 0) || (fPago == '' && user_type != '1' && rol == '10' && elementos > 0)) {
-            $('.nueva_venta').attr('disabled', true);
-            print_recibo_voucher();
-        } else {
-            $('#ms_error').show(500);
-        }
+    if (!validateSaleBeforeSubmit()) {
+        return false;
+    }
+    $("#sale_form").attr("action", "<?php echo base_url().'admin/ventas/create/'.$code;?>");
+    if (nw_credito && elementos > 0) {
+        $('.nueva_venta').attr('disabled', true);
+        print_recibo_voucher();
+    } else if ((fPago != '' && (user_type == '1' || rol == '4') && elementos > 0) || (fPago == '' && user_type != '1' && rol == '8' && elementos > 0) || (fPago == '' && user_type != '1' && rol == '10' && elementos > 0)) {
+        $('.nueva_venta').attr('disabled', true);
+        print_recibo_voucher();
     } else {
-        $("#sale_form").attr("action", "javascript:void(0);");
-        $("#submit4").click();
+        $('#ms_error').show(500);
     }
 }
 
@@ -657,6 +655,11 @@ function print_recibo() {
                 
             },
             success: function(response) {
+                if(response == 0 || response === '0'){
+                    $('.nueva_venta').removeAttr('disabled');
+                    alert('No se puede vender: hay productos con precio en 0 o menor al costo.');
+                    return;
+                }
                 if(response == 1){
                     window.open("<?php echo base_url();?>admin/export_pdf/voucher_sale/<?php echo $code;?>");
                     window.location.href = '<?php echo base_url();?>admin/ventas/';
@@ -667,7 +670,7 @@ function print_recibo() {
                 }
             },
             error: function(e) {
-                //alert(e);
+                $('.nueva_venta').removeAttr('disabled');
             }
         });
     }
@@ -676,24 +679,18 @@ function print_recibo() {
 function saveform(value) {
     var fPago = $('#metodo').val();
     var elementos = document.getElementsByClassName("product_name").length;
-    // console.log("Nw_credito:", nw_credito, "fPago:", fPago, "elementos:", elementos, "User type:", user_type, "Rol:", rol);
-    if ($("#sale_form")[0].checkValidity()) {
-        $("#sale_form").attr("action", "<?php echo base_url().'admin/ventas/create/'.$code;?>");
-        if (nw_credito && elementos > 0) {
-            // console.log("Con credito");
-            $('.nueva_venta').attr('disabled', true);
-            guardar_recibo();
-        } else if ((fPago != '' && (user_type == '1' || rol == '4') && elementos > 0) || (fPago == '' && user_type != '1' && rol == '8' && elementos > 0) || (fPago == '' && user_type != '1' && rol == '10' && elementos > 0)) {
-            //console.log("Sin credito");
-            $('.nueva_venta').attr('disabled', true);
-            guardar_recibo();
-        } else {
-            // console.log("No válido");
-            $('#ms_error').show(500);
-        }
+    if (!validateSaleBeforeSubmit()) {
+        return false;
+    }
+    $("#sale_form").attr("action", "<?php echo base_url().'admin/ventas/create/'.$code;?>");
+    if (nw_credito && elementos > 0) {
+        $('.nueva_venta').attr('disabled', true);
+        guardar_recibo();
+    } else if ((fPago != '' && (user_type == '1' || rol == '4') && elementos > 0) || (fPago == '' && user_type != '1' && rol == '8' && elementos > 0) || (fPago == '' && user_type != '1' && rol == '10' && elementos > 0)) {
+        $('.nueva_venta').attr('disabled', true);
+        guardar_recibo();
     } else {
-        $("#sale_form").attr("action", "javascript:void(0);");
-        $("#submit4").click();
+        $('#ms_error').show(500);
     }
 }
 
@@ -779,6 +776,94 @@ function verificarCodigo () {
     }
 }
 
+function getActiveUnitPrice(i) {
+    if (typeof mayorista !== 'undefined' && mayorista) return parseFloat($('#price_my-' + i).val()) || 0;
+    if (typeof cl_farma !== 'undefined' && cl_farma) return parseFloat($('#price_farma-' + i).val()) || 0;
+    if (typeof cl_ferretero !== 'undefined' && cl_ferretero) return parseFloat($('#price_ferretero-' + i).val()) || 0;
+    return parseFloat($('#price-' + i).val()) || 0;
+}
+
+function updateLineMessages(i) {
+    var parts = [];
+    var $row = $('#producto-' + i);
+    if ($row.attr('data-stock-ok') === '0') {
+        parts.push('Error: Cantidad no disponible en stock');
+    }
+    if ($row.attr('data-price-ok') === '0') {
+        parts.push($row.attr('data-price-msg') || 'Error: precio inválido');
+    }
+    if (parts.length) {
+        $('#mensaje-' + i).show(500).html('<td colspan="12"><small class="text-danger">' + parts.join('<br>') + '</small></td>');
+    } else {
+        $('#mensaje-' + i).hide(200).html('');
+    }
+}
+
+function refreshSaleButtons() {
+    var blocked = false;
+    $('#products tr[id^="producto-"]').each(function () {
+        if ($(this).attr('data-stock-ok') === '0' || $(this).attr('data-price-ok') === '0') {
+            blocked = true;
+            return false;
+        }
+    });
+    if (blocked) {
+        $('#submit2').attr('disabled', true);
+        $('.nueva_venta').attr('disabled', true);
+    } else {
+        $('#submit2').removeAttr('disabled');
+        $('.nueva_venta').removeAttr('disabled');
+    }
+}
+
+function validateLinePrice(i) {
+    var costo = parseFloat($('#precioProducto-' + i).val());
+    if (isNaN(costo)) costo = parseFloat($('#cost-' + i).val()) || 0;
+    var precio = getActiveUnitPrice(i);
+    var $row = $('#producto-' + i);
+    if (precio <= 0) {
+        $row.attr('data-price-ok', '0');
+        $row.attr('data-price-msg', 'Error: el precio de venta debe ser mayor a 0');
+        updateLineMessages(i);
+        refreshSaleButtons();
+        return false;
+    }
+    if (precio < costo) {
+        $row.attr('data-price-ok', '0');
+        $row.attr('data-price-msg', 'Error: el precio (' + moneda + precio.toFixed(2) + ') es menor al costo (' + moneda + costo.toFixed(2) + ')');
+        updateLineMessages(i);
+        refreshSaleButtons();
+        return false;
+    }
+    $row.attr('data-price-ok', '1');
+    $row.removeAttr('data-price-msg');
+    updateLineMessages(i);
+    refreshSaleButtons();
+    return true;
+}
+
+function validateSaleBeforeSubmit() {
+    var ok = true;
+    var firstBad = null;
+    $('#products tr[id^="producto-"]').each(function () {
+        var idAttr = $(this).attr('id') || '';
+        var i = idAttr.replace('producto-', '');
+        if (!validateLinePrice(i) || $(this).attr('data-stock-ok') === '0') {
+            ok = false;
+            if (!firstBad) firstBad = $('#mensaje-' + i);
+        }
+    });
+    if (!ok) {
+        alert('No se puede vender: hay productos sin precio válido, con precio menor al costo o sin stock suficiente.');
+        if (firstBad && firstBad.length) {
+            $('html, body').animate({ scrollTop: firstBad.offset().top - 120 }, 300);
+        }
+        refreshSaleButtons();
+        return false;
+    }
+    return true;
+}
+
 function sum(id, i, v) {
     $('#metodo').val('');
 
@@ -816,14 +901,13 @@ function sum(id, i, v) {
               {
                 if (data == "success")
                 {
-                    $('#submit2').removeAttr('disabled');
+                    $('#producto-' + i).attr('data-stock-ok', '1');
                 }
                 else {
-                    $('#mensaje-' + i).show(500);
-                    texto = '<td><small class="text-danger" id="ms-descuento">Error:  Cantidad no disponible en stock</small></td>';
-                    $('#mensaje-' + i).html(texto);
-                    $('#submit2').attr('disabled','true');
+                    $('#producto-' + i).attr('data-stock-ok', '0');
                 }
+                updateLineMessages(i);
+                refreshSaleButtons();
                 n();
               }
           });
@@ -903,31 +987,9 @@ function sum(id, i, v) {
         delivery = parseFloat($("#delivery_cost").val());
 
     var total = cantidad * precio;
-    var precio_producto = $('#precioProducto-' + i).val();
 
     verificarCodigo();
-
-    if (total < precio_producto && !mayorista && cl_farma==false && cl_ferretero==false)
-    {
-        $('#mensaje-' + i).show(500);
-        var ms =`<td><small class="text-danger" id="ms-descuento"> El costo del producto es  <b>${moneda}${precio_producto}</b> y el descuento es <b>${moneda}${descuento}%</b> el cual te dará una ganancia negativa </small></td>`;
-        $('#mensaje-' + i).html(ms);
-    } else if (Number(precio_farma) < Number(precio_producto) && cl_farma) {
-        $('#mensaje-' + i).show(500);
-        var ms =`<td><small class="text-danger" id="ms-descuento"> El costo del producto es  <b>${moneda}${precio_producto}</b> y el precio de venta es <b>${moneda}${precio_farma}</b> el cual te dará una ganancia negativa </small></td>`;
-        $('#mensaje-' + i).html(ms);
-    } else if (Number(precio_ferretero) < Number(precio_producto) && cl_ferretero) {
-        $('#mensaje-' + i).show(500);
-        var ms =`<td><small class="text-danger" id="ms-descuento"> El costo del producto es  <b>${moneda}${precio_producto}</b> y el precio de venta es <b>${moneda}${precio_ferretero}</b> el cual te dará una ganancia negativa </small></td>`;
-        $('#mensaje-' + i).html(ms);
-    } else if (Number(precio_my) < Number(precio_producto) && mayorista) {
-        $('#mensaje-' + i).show(500);
-        var ms =`<td><small class="text-danger" id="ms-descuento"> El costo del producto es  <b>${moneda}${precio_producto}</b> y el precio de venta es <b>${moneda}${precio_my}</b> el cual te dará una ganancia negativa </small></td>`;
-        $('#mensaje-' + i).html(ms);
-    } else {
-        $('#mensaje-' + i).html('');
-        $('#mensaje-' + i).hide(500);
-    }
+    validateLinePrice(i);
 
     $('#sub-' + i).html(moneda + total.toFixed(2));
     $('#subt-' + i).val(total.toFixed(2));
