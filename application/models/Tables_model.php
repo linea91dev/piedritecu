@@ -224,11 +224,11 @@ class Tables_model extends CI_Model
 
                 $fel_val = isset($row['FEL']) ? (int)$row['FEL'] : 0;
                 if ($fel_val === 1) {
-                    $sub_array[] = '<span class="label label-lg font-weight-bold label-light-success label-inline">Certificada</span>';
+                    $sub_array[] = '<span class="label label-lg font-weight-bold label-light-success label-inline" style="color:#000 !important;">Certificada</span>';
                 } elseif ($fel_val === 2) {
-                    $sub_array[] = '<span class="label label-lg font-weight-bold label-light-danger label-inline">Error FEL</span>';
+                    $sub_array[] = '<span class="label label-lg font-weight-bold label-light-danger label-inline" style="color:#000 !important;">Error FEL</span>';
                 } else {
-                    $sub_array[] = '<span class="label label-lg font-weight-bold label-light-secondary label-inline">No certificada</span>';
+                    $sub_array[] = '<span class="label label-lg font-weight-bold label-light-secondary label-inline" style="color:#000 !important;">No certificada</span>';
                 }
                 
                 if($row['nit'] != "")

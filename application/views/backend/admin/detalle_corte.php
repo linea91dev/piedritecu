@@ -163,9 +163,9 @@ $tabs_ventas = array(
                                                 <td><span class="label label-light-<?php echo $est_cls;?> label-inline"><?php echo $est_txt;?></span></td>
                                                 <td>
                                                     <?php if ($fel === 1): ?>
-                                                        <span class="label label-light-success label-inline">Sí</span>
+                                                        <span class="label label-light-success label-inline" style="color:#000 !important;">Sí</span>
                                                     <?php else: ?>
-                                                        <span class="label label-light-secondary label-inline">No</span>
+                                                        <span class="label label-light-secondary label-inline" style="color:#000 !important;">No</span>
                                                     <?php endif; ?>
                                                 </td>
                                                 <td class="text-right"><?php echo $moneda.number_format($v['total'], 2);?></td>
