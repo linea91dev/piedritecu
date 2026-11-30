@@ -33,7 +33,7 @@
                                     <li class="navi-header font-weight-bolder text-uppercase font-size-sm text-primary pb-2">
                                         Exportar como:</li>
                                     <li class="navi-item">
-                                        <a href="<?php echo base_url();?>admin/export_excel/cash_history" class="navi-link">
+                                        <a href="<?php echo base_url();?>admin/export_excel/cash_history/<?php echo $date_initial;?>/<?php echo $date_final;?>" class="navi-link">
                                             <span class="navi-icon">
                                                 <i class="la la-file-excel-o"></i>
                                             </span>
@@ -41,11 +41,11 @@
                                         </a>
                                     </li>
                                     <li class="navi-item">
-                                        <a href="<?php echo base_url();?>admin/export_pdf/cash_history" class="navi-link">
+                                        <a href="<?php echo base_url();?>admin/export_pdf/cash_history/<?php echo $date_initial;?>/<?php echo $date_final;?>" class="navi-link" target="_blank">
                                             <span class="navi-icon">
                                                 <i class="la la-file-pdf-o"></i>
                                             </span>
-                                            <span class="navi-text">PDF</span>
+                                            <span class="navi-text">PDF resumen</span>
                                         </a>
                                     </li>
                                 </ul>
@@ -80,12 +80,21 @@
                             </div>
                         </div>
                     </form>
-                    <?php if($data->num_rows() > 0): setlocale(LC_TIME, "spanish");?>
+                    <?php if($data->num_rows() > 0): setlocale(LC_TIME, "spanish");
+                        $initial_esp = strftime("%d de %B de %Y", strtotime($date_initial));
+                        $final_esp = strftime("%d de %B de %Y", strtotime($date_final));
+                    ?>
+                    <div class="mb-3">
+                        <a href="<?php echo base_url();?>admin/export_pdf/cash_history/<?php echo $date_initial;?>/<?php echo $date_final;?>"
+                            target="_blank" class="btn btn-light-danger font-weight-bolder">
+                            <i class="la la-file-pdf-o"></i> Imprimir resumen PDF
+                        </a>
+                    </div>
                     <div class="timeline timeline-6 mt-3" id='actividad'>
                         <p>Cortes de caja desde fecha
-                            <u><?php $date_initial = date("d-m-Y", strtotime($date_initial)); $initial_esp = strftime("%d de %B de %Y", strtotime($date_initial)); echo $initial_esp; ?></u>
+                            <u><?php echo $initial_esp; ?></u>
                             hasta fecha
-                            <u><?php $date_final = date("d-m-Y", strtotime($date_final)); $final_esp = strftime("%d de %B de %Y", strtotime($date_final)); echo $final_esp; ?></u>
+                            <u><?php echo $final_esp; ?></u>
                         </p>
                         <?php foreach ($data->result_array() as $row):?>
                         <div class="row">

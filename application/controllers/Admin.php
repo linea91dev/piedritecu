@@ -5509,7 +5509,7 @@ echo $table;
         if ($param1 == 'cash_history')
         {
             $this->ver_permisos('historial_caja');
-            $this->crud_model->downloadExcelCashHistory();
+            $this->crud_model->downloadExcelCashHistory($param2, $param3);
         }
         if ($param1 == 'ventas_traslado')
         {
@@ -5760,7 +5760,7 @@ echo $table;
         if ($param1 == 'cash_history')
         {
             $this->ver_permisos('historial_caja');
-            $this->crud_model->downloadPDFCashHistory();
+            $this->crud_model->downloadPDFCashHistory($param2, $param3);
         }
         if ($param1 == 'ventaFEL')
         {

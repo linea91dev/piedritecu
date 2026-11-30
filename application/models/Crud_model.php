@@ -11419,7 +11419,7 @@ function new_change()
         $objWriter->save('php://output');
     }
     
-    public function downloadExcelCashHistory()
+    public function downloadExcelCashHistory($date_initial = '', $date_final = '')
     {
         $objPHPExcel = new PHPExcel();
         $objPHPExcel->setActiveSheetIndex(0);
@@ -11432,15 +11432,26 @@ function new_change()
         $objPHPExcel->getActiveSheet()->setCellValue('G1', 'Diferencia');
         $objPHPExcel->getActiveSheet()->setCellValue('H1', 'Notas');
         
-        foreach(range('A','G') as $columnID) {
+        foreach(range('A','H') as $columnID) {
             $objPHPExcel->getActiveSheet()->getColumnDimension($columnID)->setAutoSize(true);
         }
 
         $a = 2; $b =2; $c =2; $d =2; $e =2; $f =2; $g =2; $h=2;
         $moneda = $this->get_info("moneda");
         $branch_id = $this->session->userdata('branch_id');
+        if ($date_initial == '' || $date_initial == '0') $date_initial = date('Y-m-d');
+        if ($date_final == '' || $date_final == '0') $date_final = date('Y-m-d');
+        $date_initial = date('Y-m-d', strtotime($date_initial));
+        $date_final = date('Y-m-d', strtotime($date_final));
 
-        $query = $this->db->get_where('cash_history', array('branch_id'=>$branch_id));
+        $query = $this->db->query(
+            "SELECT * FROM `cash_history`
+             WHERE branch_id = ?
+             AND DATE(date_close) >= DATE(?)
+             AND DATE(date_close) <= DATE(?)
+             ORDER BY date_close DESC, time_close DESC",
+            array((int)$branch_id, $date_initial, $date_final)
+        );
         foreach($query->result_array() as $row)
         {
             setlocale(LC_TIME, "spanish");
@@ -12966,19 +12977,26 @@ function new_change()
         $mpdf->Output($pdfFilePath, "I");
     }
 
-    public function downloadPDFCashHistory()
+    public function downloadPDFCashHistory($date_initial = '', $date_final = '')
     {
-        $hoy = date('d-m-Y_h:i:s');
+        $branch_id = $this->session->userdata('branch_id');
+        if ($date_initial == '' || $date_initial == '0') $date_initial = date('Y-m-d');
+        if ($date_final == '' || $date_final == '0') $date_final = date('Y-m-d');
+        $date_initial = date('Y-m-d', strtotime($date_initial));
+        $date_final = date('Y-m-d', strtotime($date_final));
+
         $data = array(
-        'status' => '1'
+            'branch_id' => $branch_id,
+            'date_initial' => $date_initial,
+            'date_final' => $date_final
         );
-        $html = $this->load->view('backend/viewspdf/cash_history.php',$data,TRUE); 
-        $pdfFilePath = "reporte_cortes_caja-".date('d/m/Y H:i:s').".pdf";
+        $html = $this->load->view('backend/viewspdf/cash_history.php', $data, TRUE);
+        $pdfFilePath = "resumen_cortes_caja-".date('d-m-Y_H-i-s').".pdf";
         $this->load->library('M_pdf');
-        $mpdf = new mPDF('utf-8','A4'); 
+        $mpdf = new mPDF('utf-8', 'A4');
         $mpdf->packTableData = true;
-        $mpdf->WriteHTML($html,2);
-        $mpdf->Output($pdfFilePath, "I");  
+        $mpdf->WriteHTML($html, 2);
+        $mpdf->Output($pdfFilePath, "I");
     }
 
     public function downloadPDFTraslado($traslado_id)

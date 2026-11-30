@@ -2,8 +2,41 @@
 <?php ini_set("memory_limit","500M");?>
 <html>
     <head>
-        <meta charset="gb18030">
+        <meta charset="utf-8">
     </head>
+    <?php
+        $moneda = $this->crud_model->get_info('moneda');
+        if (!isset($branch_id) || $branch_id === '' || $branch_id === null) {
+            $branch_id = $this->session->userdata('branch_id');
+        }
+        if (!isset($date_initial) || $date_initial == '') $date_initial = date('Y-m-d');
+        if (!isset($date_final) || $date_final == '') $date_final = date('Y-m-d');
+
+        $branch = $this->db->get_where('branch', array('branch_id' => $branch_id))->row();
+        $branch_name = $branch ? $branch->name : 'Sucursal';
+
+        $datoss = $this->db->query(
+            "SELECT * FROM `cash_history`
+             WHERE branch_id = ?
+             AND DATE(date_close) >= DATE(?)
+             AND DATE(date_close) <= DATE(?)
+             ORDER BY date_close DESC, time_close DESC",
+            array((int)$branch_id, $date_initial, $date_final)
+        );
+
+        $total_inicial = 0;
+        $total_final = 0;
+        $total_diff = 0;
+        $total_day = 0;
+        $rows = $datoss->result_array();
+        foreach ($rows as $r) {
+            $total_inicial += floatval($r['amount_initial']);
+            $total_final += floatval($r['amount_final']);
+            $total_diff += floatval($r['difference_cash']);
+            $total_day += isset($r['difference_day']) ? floatval($r['difference_day']) : 0;
+        }
+        setlocale(LC_TIME, "spanish");
+    ?>
     <body>
         <header style="text-align: center; margin-top: -25px !important;">
             <img src="<?php echo base_url().'uploads/img/'.$this->crud_model->get_info('logo');?>" style="width: 75px; height: auto; border-radius: 15px;" />
@@ -21,91 +54,89 @@
                 <table cellpadding="0" cellspacing="0" style="width: 100%;line-height: inherit;text-align: left;">
                     <tr>
                         <td colspan="2">
-                            <table  style="width: 100%;line-height: inherit;text-align: left;">
+                            <table style="width: 100%;line-height: inherit;text-align: left;">
                                 <tr>
-                                    <td style="padding-bottom: 20px; vertical-align: top;">
-                                    </td>
-                                    <td style="padding-bottom: 20px; vertical-align: top;text-align:center;padding-top:5px;">
-                                        <p></p>
-                                        <p style="text-transform:uppercase"><b><u>Reporte de Cuentas Bancarias</u></b></p>
+                                    <td style="padding-bottom: 10px; vertical-align: top;text-align:center;padding-top:5px;">
+                                        <p style="text-transform:uppercase; margin:0;"><b><u>Resumen de cortes de caja</u></b></p>
                                     </td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
-                    <tr></tr>
                     <tr>
                         <td colspan="2">
-                            <table  style="width: 100%;line-height: inherit;text-align: left;">
-                                <tr style="">
-                                    <td style="padding-top:15px;padding-bottom: 15px;">
-                                        <b style="font-size: 12px;">Generado por: <span><?php echo $this->crud_model->getName('admin', $this->session->userdata('login_user_id'));?></span></b>
-                                        <p style="font-size: 12px;">Fecha: <b><small style="font-weight:bold; text-transform:uppercase"><?php echo date('d/m/Y H:i a');?></small></b></p>
+                            <table style="width: 100%;line-height: inherit;text-align: left;">
+                                <tr>
+                                    <td style="padding-top:10px;padding-bottom: 10px;">
+                                        <b style="font-size: 12px;">Generado por:
+                                            <span><?php echo $this->crud_model->getName('admin', $this->session->userdata('login_user_id'));?></span></b>
+                                        <p style="font-size: 12px; margin:2px 0;">Sucursal: <b><?php echo htmlspecialchars($branch_name);?></b></p>
+                                        <p style="font-size: 12px; margin:2px 0;">Periodo:
+                                            <b><?php echo date('d/m/Y', strtotime($date_initial));?></b>
+                                            al
+                                            <b><?php echo date('d/m/Y', strtotime($date_final));?></b>
+                                        </p>
+                                        <p style="font-size: 12px; margin:2px 0;">Fecha impresión:
+                                            <b><?php echo date('d/m/Y h:i a');?></b>
+                                        </p>
                                     </td>
                                 </tr>
                             </table>
                         </td>
                     </tr>
                 </table>
-                <br>
-                <table cellpadding="0" cellspacing="0"  style="border-bottom: 1px solid black; border-left: 1px solid black; border-top: 1px solid black;width: 100%;line-height: inherit;text-align: left;">
+
+                <table cellpadding="0" cellspacing="0" style="width:100%; margin-bottom:12px; border:1px solid #000;">
                     <tr>
-                        <td style="border-right: 1px solid black;border-bottom: 1px solid black; border-left: 1px solid black; border-top: 1px solid black;background: #eee;font-style:italic; font-weight:bold;padding:5px;">
-                            ID
-                        </td>
-                        <td style="border-right: 1px solid black;border-bottom: 1px solid black; border-left: 1px solid black; border-top: 1px solid black;background: #eee;font-style:italic; font-weight:bold;padding:5px;">
-                            Responsable
-                        </td>
-                        <td style="border-right: 1px solid black;border-bottom: 1px solid black; border-left: 1px solid black; border-top: 1px solid black;background: #eee;font-style:italic; font-weight:bold;padding:5px;">
-                            Fecha de corte
-                        </td>
-                        <td style="border-right: 1px solid black;border-bottom: 1px solid black; border-left: 1px solid black; border-top: 1px solid black;background: #eee;font-style:italic; font-weight:bold;padding:5px;">
-                            Hora de corte
-                        </td>
-                        <td style="border-right: 1px solid black;border-bottom: 1px solid black; border-left: 1px solid black; border-top: 1px solid black;background: #eee;font-style:italic; font-weight:bold;padding:5px;">
-                            Monto inicial
-                        </td>
-                        <td style="border-right: 1px solid black;border-bottom: 1px solid black; border-left: 1px solid black; border-top: 1px solid black;background: #eee;font-style:italic; font-weight:bold;padding:5px;">
-                            Monto final
-                        </td>
-                        <td style="border-right: 1px solid black;border-bottom: 1px solid black; border-left: 1px solid black; border-top: 1px solid black;background: #eee;font-style:italic; font-weight:bold;padding:5px;">
-                            Diferencia
+                        <td style="padding:8px; font-size:12px; border-right:1px solid #000;"><b>Cortes:</b> <?php echo count($rows);?></td>
+                        <td style="padding:8px; font-size:12px; border-right:1px solid #000;"><b>Suma inicial:</b> <?php echo $moneda.number_format($total_inicial,2,'.',',');?></td>
+                        <td style="padding:8px; font-size:12px; border-right:1px solid #000;"><b>Suma final:</b> <?php echo $moneda.number_format($total_final,2,'.',',');?></td>
+                        <td style="padding:8px; font-size:12px;"><b>Suma diferencias:</b> <?php echo $moneda.number_format($total_diff,2,'.',',');?></td>
+                    </tr>
+                </table>
+
+                <table cellpadding="0" cellspacing="0"
+                    style="border-bottom: 1px solid black; border-left: 1px solid black; border-top: 1px solid black;width: 100%;line-height: inherit;text-align: left;">
+                    <tr>
+                        <td style="border:1px solid black;background:#eee;font-style:italic;font-weight:bold;padding:5px;font-size:11px;">#</td>
+                        <td style="border:1px solid black;background:#eee;font-style:italic;font-weight:bold;padding:5px;font-size:11px;">Responsable</td>
+                        <td style="border:1px solid black;background:#eee;font-style:italic;font-weight:bold;padding:5px;font-size:11px;">Fecha / hora</td>
+                        <td style="border:1px solid black;background:#eee;font-style:italic;font-weight:bold;padding:5px;font-size:11px;text-align:right;">Inicial</td>
+                        <td style="border:1px solid black;background:#eee;font-style:italic;font-weight:bold;padding:5px;font-size:11px;text-align:right;">Final</td>
+                        <td style="border:1px solid black;background:#eee;font-style:italic;font-weight:bold;padding:5px;font-size:11px;text-align:right;">Diferencia</td>
+                        <td style="border:1px solid black;background:#eee;font-style:italic;font-weight:bold;padding:5px;font-size:11px;">Notas</td>
+                    </tr>
+                    <?php if (empty($rows)): ?>
+                    <tr>
+                        <td colspan="7" style="border:1px solid black;padding:12px;font-size:12px;text-align:center;">
+                            Sin cortes en el periodo seleccionado.
                         </td>
                     </tr>
-                    <?php $datoss = $this->db->get_where('cash_history', array('branch_id'=>$branch_id)); $moneda = $this->crud_model->get_info('moneda');
-                        foreach($datoss->result_array() as $rows): ?>
-                        <tr>
-                            <td rowspan="2" style="padding:15px; border-right: 1px solid black;border-bottom: 1px solid black; border-left: 1px solid black; border-top: 1px solid black;padding-top:15px;font-size: 12px;">
-                                <?php echo $rows['id'];?>
-                            </td>
-                            <td style="padding:15px; border-right: 1px solid black;border-bottom: 1px solid black; border-left: 1px solid black; border-top: 1px solid black; padding-top:15px;font-size: 15px; text-align:center;">
-                                <?php echo $this->crud_model->getName('admin', $rows['user_id']);?>
-                            </td>
-                            <?php setlocale(LC_TIME, "spanish"); 
-                                $Nueva_Fecha = date("d-m-Y", strtotime( $rows['date_close'] )); $Mes_Anyo = strftime("%d de %B de %Y", strtotime($Nueva_Fecha)); 
-                                $Nueva_Hora = date("H:i:s", strtotime($row['time_close'])); $Hora = strftime("%I:%M", strtotime($Nueva_Hora));?>
-                            <td style="padding:15px;font-size: 12px;border-left: 1px solid black;border-top: 1px solid black;border-right: 1px solid black;border-bottom: 1px solid black;text-align:right">
-                                <?php echo $Mes_Anyo;?>
-                            </td>
-                            <td style="padding:15px;font-size: 12px;border-left: 1px solid black;border-top: 1px solid black;border-right: 1px solid black;border-bottom: 1px solid black;text-align:left">
-                                <?php echo $Hora;?>
-                            </td>
-                            <td style="padding:15px;font-size: 12px;border-left: 1px solid black;border-top: 1px solid black;border-right: 1px solid black;border-bottom: 1px solid black;text-align:left">
-                                <?php echo $moneda.number_format($rows['amount_initial'],2,'.',',');?>
-                            </td>
-                            <td style="padding:15px;font-size: 12px;border-left: 1px solid black;border-top: 1px solid black;border-right: 1px solid black;border-bottom: 1px solid black;text-align:left">
-                                <?php echo $moneda.number_format($rows['amount_final'],2,'.',',');?>
-                            </td>
-                            <td style="padding:15px;font-size: 12px;border-left: 1px solid black;border-top: 1px solid black;border-right: 1px solid black;border-bottom: 1px solid black;text-align:left">
-                                <?php echo $moneda.number_format($rows['difference_cash'],2,'.',',');?>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td colspan="6" style="padding:15px;font-size: 12px;border-left: 1px solid black;border-top: 1px solid black;border-right: 1px solid black;border-bottom: 1px solid black;text-align:left">
-                                <?php echo $rows['notes'];?>
-                            </td>
-                        </tr>
-                    <?php endforeach;?>
+                    <?php else:
+                        $n = 1;
+                        foreach ($rows as $r):
+                            $fecha = date('d/m/Y', strtotime($r['date_close']));
+                            $hora = !empty($r['time_close']) ? date('h:i A', strtotime($r['time_close'])) : '';
+                    ?>
+                    <tr>
+                        <td style="border:1px solid black;padding:6px;font-size:11px;"><?php echo $n++;?></td>
+                        <td style="border:1px solid black;padding:6px;font-size:11px;"><?php echo $this->crud_model->getName('admin', $r['user_id']);?></td>
+                        <td style="border:1px solid black;padding:6px;font-size:11px;"><?php echo $fecha.($hora ? ' '.$hora : '');?></td>
+                        <td style="border:1px solid black;padding:6px;font-size:11px;text-align:right;"><?php echo $moneda.number_format($r['amount_initial'],2,'.',',');?></td>
+                        <td style="border:1px solid black;padding:6px;font-size:11px;text-align:right;"><?php echo $moneda.number_format($r['amount_final'],2,'.',',');?></td>
+                        <td style="border:1px solid black;padding:6px;font-size:11px;text-align:right;"><?php echo $moneda.number_format($r['difference_cash'],2,'.',',');?></td>
+                        <td style="border:1px solid black;padding:6px;font-size:10px;"><?php echo htmlspecialchars($r['notes']);?></td>
+                    </tr>
+                    <?php endforeach; endif; ?>
+                    <?php if (!empty($rows)): ?>
+                    <tr>
+                        <td colspan="3" style="border:1px solid black;padding:8px;font-size:12px;text-align:right;"><b>Totales</b></td>
+                        <td style="border:1px solid black;padding:8px;font-size:12px;text-align:right;"><b><?php echo $moneda.number_format($total_inicial,2,'.',',');?></b></td>
+                        <td style="border:1px solid black;padding:8px;font-size:12px;text-align:right;"><b><?php echo $moneda.number_format($total_final,2,'.',',');?></b></td>
+                        <td style="border:1px solid black;padding:8px;font-size:12px;text-align:right;"><b><?php echo $moneda.number_format($total_diff,2,'.',',');?></b></td>
+                        <td style="border:1px solid black;padding:8px;font-size:11px;"></td>
+                    </tr>
+                    <?php endif; ?>
                 </table>
             </div>
         </main>
