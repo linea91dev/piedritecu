@@ -95,6 +95,7 @@
                                     <th>Código</th>
                                     <th>Fecha</th>
                                     <th>Estado</th>
+                                    <th>FEL</th>
                                     <th>NIT</th>
                                     <th>Cliente</th>
                                     <th>Forma de pago</th>
