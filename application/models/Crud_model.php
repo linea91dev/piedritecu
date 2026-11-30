@@ -363,13 +363,44 @@ class Crud_model extends CI_Model {
         $total = $this->db->query("SELECT sum(total) as total FROM `sales` WHERE date = '$date' AND branch_id = '$branch_id' AND metodo = 'Efectivo' AND status = 1 AND estado = 2")->row()->total;
         return $total;
     }
+
+    /** Ventas monetarias del día (contado, no crédito): efectivo + tarjeta + transferencia. */
+    function ventas_monetario_dia($date = null)
+    {
+        $branch_id = $this->session->userdata('branch_id');
+        if ($date === null) $date = date('Y-m-d');
+        $total = $this->db->query(
+            "SELECT SUM(total) AS total FROM `sales`
+             WHERE DATE(date) = DATE(?)
+             AND branch_id = ?
+             AND status = 1
+             AND credito = 0
+             AND estado = 2",
+            array($date, (int)$branch_id)
+        )->row()->total;
+        return floatval($total);
+    }
+
+    /** Total de ventas a crédito del día. */
+    function ventas_credito_dia($date = null)
+    {
+        $branch_id = $this->session->userdata('branch_id');
+        if ($date === null) $date = date('Y-m-d');
+        $total = $this->db->query(
+            "SELECT SUM(total) AS total FROM `sales`
+             WHERE DATE(date) = DATE(?)
+             AND branch_id = ?
+             AND status = 1
+             AND credito = 1
+             AND estado = 1",
+            array($date, (int)$branch_id)
+        )->row()->total;
+        return floatval($total);
+    }
     
     function ingresos_credito()
     {
-        $branch_id = $this->session->userdata('branch_id');
-        $date = date('Y-m-d');
-        $total = $this->db->query("SELECT sum(total) as total FROM `sales` WHERE date = '$date' AND branch_id = '$branch_id' AND credito = 1 AND status = 1 AND estado = 1")->row()->total;
-        return $total;
+        return $this->ventas_credito_dia(date('Y-m-d'));
     }
 
     function ingresos_caja_date($date)

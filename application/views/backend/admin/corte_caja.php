@@ -7,6 +7,8 @@ $resumen = $this->crud_model->get_resumen_caja_sesion($sesion);
 // Totales del día (referencia) además de la sesión
 $ingresos = $this->crud_model->ingresos_caja();
 $ingresos_credito = $this->crud_model->ingresos_credito();
+$ventas_monetario_dia = $this->crud_model->ventas_monetario_dia();
+$ventas_credito_dia = $this->crud_model->ventas_credito_dia();
 $transaccion = $this->crud_model->total_transf();
 $total_tarjeta = $this->crud_model->total_tarjeta();
 $total_compras = $this->crud_model->total_compras();
@@ -151,6 +153,29 @@ $egresos = $this->crud_model->egresos_caja();
                         <div class="font-weight-boldest font-size-h1 text-danger">
                             <?php echo $moneda.number_format($resumen['compra'],2,'.',',');?>
                         </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-sm-6">
+                <div class="card card-custom gutter-b">
+                    <div class="card-body">
+                        <h3 class="font-weight-bolder">Ventas monetario del día</h3>
+                        <div class="font-weight-boldest font-size-h1 text-primary">
+                            <?php echo $moneda.number_format($ventas_monetario_dia,2,'.',',');?>
+                        </div>
+                        <small class="text-muted">Ventas de contado hoy (efectivo, tarjeta y transferencia)</small>
+                    </div>
+                </div>
+            </div>
+            <div class="col-sm-6">
+                <div class="card card-custom gutter-b">
+                    <div class="card-body">
+                        <h3 class="font-weight-bolder">Total créditos del día</h3>
+                        <div class="font-weight-boldest font-size-h1 text-warning">
+                            <?php echo $moneda.number_format($ventas_credito_dia,2,'.',',');?>
+                        </div>
+                        <small class="text-muted">Ventas a crédito generadas hoy</small>
                     </div>
                 </div>
             </div>
