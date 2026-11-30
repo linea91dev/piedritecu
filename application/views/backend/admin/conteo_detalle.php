@@ -7,14 +7,23 @@ $is_admin = ((int)$this->session->userdata('login_user_type') === 1);
 $counted = 0;
 $pending = 0;
 $diffs = 0;
+$faltantes = 0;
 foreach ($detalle as $d) {
     if ((int)$d['counted'] === 1) {
         $counted++;
-        if (abs(floatval($d['diferencia'])) > 0.0001) $diffs++;
+        $diff = floatval($d['diferencia']);
+        if (abs($diff) > 0.0001) $diffs++;
+        if ($diff < -0.0001) $faltantes++;
     } else {
         $pending++;
     }
 }
+$sale_code = !empty($conteo->sale_code) ? $conteo->sale_code : '';
+$sale_fel = null;
+if ($sale_code) {
+    $sale_fel = $this->db->get_where('sales', array('code' => $sale_code))->row();
+}
+$fel_enabled = ((int)$this->db->get_where('settings', array('type' => 'FEL'))->row()->description === 1);
 ?>
 <style>
 .diff-neg { color:#f64e60; font-weight:700; }
@@ -176,6 +185,51 @@ foreach ($detalle as $d) {
             <?php endif; ?>
         </div>
     </form>
+
+    <?php if ($st === 3 && $fel_enabled): ?>
+    <div class="card mt-4">
+        <div class="card-body">
+            <h5 class="mb-3">Facturación FEL (faltantes)</h5>
+            <?php if ($sale_code && $sale_fel): ?>
+                <p class="mb-3">
+                    Venta asociada:
+                    <a href="<?php echo base_url();?>admin/detalles_venta/<?php echo $sale_code;?>"><b><?php echo $sale_code;?></b></a>
+                    <?php if ((int)$sale_fel->FEL === 1): ?>
+                        <span class="label label-light-success label-inline ml-2" style="color:#000 !important;">FEL certificada</span>
+                    <?php elseif ((int)$sale_fel->FEL === 2): ?>
+                        <span class="label label-light-danger label-inline ml-2" style="color:#000 !important;">Error FEL</span>
+                    <?php else: ?>
+                        <span class="label label-light-warning label-inline ml-2" style="color:#000 !important;">Sin certificar</span>
+                    <?php endif; ?>
+                </p>
+                <div class="d-flex flex-wrap">
+                    <a href="<?php echo base_url();?>admin/detalles_venta/<?php echo $sale_code;?>"
+                       class="btn btn-light-primary font-weight-bolder mr-2 mb-2">Ver venta</a>
+                    <?php if ((int)$sale_fel->FEL === 1): ?>
+                    <a href="<?php echo base_url();?>admin/export_pdf/ventaFEL/<?php echo $sale_code;?>" target="_blank"
+                       class="btn btn-light-success font-weight-bolder mr-2 mb-2">PDF FEL</a>
+                    <?php else: ?>
+                    <a href="<?php echo base_url();?>admin/FEL/reemitir/<?php echo $sale_code;?>"
+                       class="btn btn-warning font-weight-bolder mb-2"
+                       onclick="return confirm('¿Emitir / reemitir FEL de esta venta?');">Emitir FEL</a>
+                    <?php endif; ?>
+                </div>
+            <?php elseif ($faltantes > 0): ?>
+                <p class="text-muted mb-3">
+                    Hay <b><?php echo $faltantes;?></b> producto(s) con faltante. Se creará una venta a Consumidor Final (CF)
+                    con el precio de venta, sin volver a descontar inventario, y se intentará certificar FEL.
+                </p>
+                <a href="<?php echo base_url();?>admin/ajuste_inventario/facturar_fel/<?php echo $conteo->code;?>"
+                   class="btn btn-success font-weight-bolder"
+                   onclick="return confirm('¿Crear venta y facturar con FEL los faltantes de este conteo?');">
+                    Facturar con FEL
+                </a>
+            <?php else: ?>
+                <p class="text-muted mb-0">No hay faltantes en este conteo para facturar.</p>
+            <?php endif; ?>
+        </div>
+    </div>
+    <?php endif; ?>
 </div>
 <script type="text/javascript">
 function recalcRow(el) {

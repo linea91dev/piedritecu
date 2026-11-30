@@ -3292,6 +3292,38 @@ class Admin extends CI_Controller
             return;
         }
 
+        if ($param1 == 'facturar_fel' && $param2 != '') {
+            $result = $this->crud_model->facturar_inventario_conteo($param2);
+            if (!empty($result['error'])) {
+                $this->session->set_flashdata('error_message', $result['error']);
+                if (!empty($result['sale_code'])) {
+                    redirect(base_url() . 'admin/detalles_venta/'.$result['sale_code'], 'refresh');
+                    return;
+                }
+                redirect(base_url() . 'admin/ajuste_inventario/detalle/'.$param2, 'refresh');
+                return;
+            }
+
+            $sale_code = $result['sale_code'];
+            $venta = $this->db->get_where('sales', array('code' => $sale_code))->row();
+            if ($venta && (int)$venta->FEL !== 1) {
+                if ((int)$venta->credito === 1) {
+                    $this->validarXMLCambiaria($sale_code);
+                } else {
+                    $this->validarXML($sale_code);
+                }
+            }
+
+            $venta2 = $this->db->get_where('sales', array('code' => $sale_code))->row();
+            if ($venta2 && (int)$venta2->FEL === 1) {
+                $this->session->set_flashdata('flash_message', 'Venta '.$sale_code.' creada y certificada con FEL.');
+            } else {
+                $this->session->set_flashdata('flash_message', 'Venta '.$sale_code.' creada. Si FEL falló, puedes reemitir desde el detalle de la venta.');
+            }
+            redirect(base_url() . 'admin/detalles_venta/'.$sale_code, 'refresh');
+            return;
+        }
+
         if ($param1 == 'detalle' && $param2 != '') {
             $conteo = $this->crud_model->get_conteo_by_code($param2);
             if (!$conteo) {
@@ -10645,12 +10677,17 @@ if($currentTime <= json_decode($payload)->exp){
                     {
                        $venta = $this->db->get_where('sales',array('code'=>$param2))->row();
                         if($venta->credito == 1){
-                            //$this->validarXMLCambiaria($param2);
+                            $this->validarXMLCambiaria($param2);
                         }
                         else{
-                           // $this->validarXML($param2);   
-                        } 
-                        $this->session->set_flashdata('flash_message' , "Venta reemitida correctamente.");
+                            $this->validarXML($param2);   
+                        }
+                        $venta2 = $this->db->get_where('sales',array('code'=>$param2))->row();
+                        if ($venta2 && (int)$venta2->FEL === 1) {
+                            $this->session->set_flashdata('flash_message' , "Venta certificada con FEL correctamente.");
+                        } else {
+                            $this->session->set_flashdata('error_message' , "No se pudo certificar FEL. Revisa la configuración o reintenta.");
+                        }
                         redirect(base_url() . 'admin/detalles_venta/'.$param2, 'refresh');   
                     }
                 }

@@ -6867,6 +6867,7 @@ function new_change()
                 `datetime` DATETIME NOT NULL,
                 `num_products` INT(11) NOT NULL DEFAULT 0,
                 `diff_count` INT(11) NOT NULL DEFAULT 0,
+                `sale_code` VARCHAR(40) NULL DEFAULT NULL,
                 PRIMARY KEY (`conteo_id`),
                 UNIQUE KEY `uk_conteo_code` (`code`),
                 KEY `idx_conteo_status` (`status`),
@@ -6887,6 +6888,9 @@ function new_change()
                 KEY `idx_conteo_det_conteo` (`conteo_id`),
                 KEY `idx_conteo_det_prod` (`products_id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        }
+        if ($this->db->table_exists('inventario_conteo') && !$this->db->field_exists('sale_code', 'inventario_conteo')) {
+            $this->db->query("ALTER TABLE `inventario_conteo` ADD COLUMN `sale_code` VARCHAR(40) NULL DEFAULT NULL AFTER `diff_count`");
         }
     }
 
@@ -6952,7 +6956,7 @@ function new_change()
     function get_conteo_detalle($conteo_id)
     {
         $this->ensure_inventario_conteo_tables();
-        $this->db->select('d.*, p.name AS product_name, p.code AS product_code');
+        $this->db->select('d.*, p.name AS product_name, p.code AS product_code, p.price AS product_price, p.cost AS product_cost');
         $this->db->from('inventario_conteo_detalle d');
         $this->db->join('products p', 'p.products_id = d.products_id', 'left');
         $this->db->where('d.conteo_id', (int)$conteo_id);
@@ -7206,6 +7210,133 @@ function new_change()
         $this->insert_notification($message, base64_encode('admin/ajuste_inventario/detalle/'.$code), 'inventario', 'Conteo');
 
         return array('ok' => true, 'applied' => $applied);
+    }
+
+    /**
+     * Genera venta (para FEL) con los faltantes del conteo.
+     * No vuelve a descontar inventario: el stock ya se ajustó al autorizar.
+     */
+    function facturar_inventario_conteo($code)
+    {
+        $this->ensure_inventario_conteo_tables();
+        $header = $this->get_conteo_by_code($code);
+        if (!$header || (int)$header->status !== 3) {
+            return array('error' => 'Solo se puede facturar un conteo ya aplicado.');
+        }
+        if (!empty($header->sale_code)) {
+            return array('error' => 'Este conteo ya tiene venta '.$header->sale_code.'.', 'sale_code' => $header->sale_code);
+        }
+
+        $detalles = $this->get_conteo_detalle($header->conteo_id);
+        $responsable = (int)$this->session->userdata('login_user_id');
+        $branch_id = (int)$this->session->userdata('branch_id');
+        $name_res = $this->getName('admin', $responsable);
+
+        $client_id = (int)$this->input->post('client_id');
+        $cliente = null;
+        $cliente_type = 2;
+        if ($client_id > 0) {
+            $cliente = $this->db->get_where('client', array('client_id' => $client_id))->row();
+            if ($cliente) $cliente_type = (int)$cliente->type;
+        }
+
+        $producto = array();
+        $total = 0;
+        $num_products = 0;
+
+        foreach ($detalles as $d) {
+            if (!(int)$d['counted']) continue;
+            $diff = floatval($d['diferencia']);
+            // Solo faltantes (contado < sistema)
+            if ($diff >= -0.0001) continue;
+
+            $pid = (int)$d['products_id'];
+            $prod = $this->db->get_where('products', array('products_id' => $pid))->row();
+            if (!$prod) continue;
+
+            $qty = abs($diff);
+            $price = floatval($prod->price);
+            if ($price <= 0 && isset($prod->cost)) {
+                $price = floatval($prod->cost);
+            }
+            $sub = round($qty * $price, 2);
+            $iva = empty($prod->iva) ? 0 : 1;
+            $price_my = isset($prod->precio_mayorista) ? floatval($prod->precio_mayorista) : $price;
+            $price_farma = isset($prod->farma) ? floatval($prod->farma) : $price;
+            $price_ferr = isset($prod->precio_ferretero) ? floatval($prod->precio_ferretero) : $price;
+
+            $producto[] = array(
+                'product' => $pid,
+                'amount' => $qty,
+                'price' => $price,
+                'cost' => isset($prod->cost) ? floatval($prod->cost) : 0,
+                'price_my' => $price_my,
+                'price_farma' => $price_farma,
+                'price_ferretero' => $price_ferr,
+                'discount' => 0,
+                'flete' => 0,
+                'sub' => $sub,
+                'sub_my' => round($qty * $price_my, 2),
+                'sub_farma' => round($qty * $price_farma, 2),
+                'sub_ferretero' => round($qty * $price_ferr, 2),
+                'iva' => $iva
+            );
+            $total += $sub;
+            $num_products++;
+        }
+
+        if ($num_products === 0) {
+            return array('error' => 'No hay faltantes para facturar en este conteo.');
+        }
+
+        $sale_code = $this->getCodeVenta();
+        while ($this->db->get_where('sales', array('code' => $sale_code))->num_rows() > 0) {
+            $sale_code = $this->getCodeVenta();
+        }
+
+        $data = array(
+            'responsable' => $responsable,
+            'name_res' => $name_res,
+            'branch_id' => $branch_id,
+            'code' => $sale_code,
+            'sala' => 0,
+            'day' => date('d'),
+            'week' => date('W'),
+            'month' => date('m'),
+            'year' => date('Y'),
+            'date' => date('Y-m-d'),
+            'time' => date('H:i:s'),
+            'my' => $cliente_type,
+            'num_products' => $num_products,
+            'products' => json_encode($producto),
+            'total' => round($total, 2),
+            'metodo' => 'Efectivo',
+            'total_pagado' => round($total, 2),
+            'cambio' => 0,
+            'credito' => 0,
+            'estado' => 2,
+            'type' => $cliente_type,
+            'client_id' => $client_id > 0 ? $client_id : 0,
+            'name' => $cliente ? trim($cliente->name.(isset($cliente->last_name) ? ', '.$cliente->last_name : '')) : 'Consumidor Final',
+            'nit' => $cliente && !empty($cliente->nit) ? str_replace('-', '', $cliente->nit) : 'CF',
+            'phone' => $cliente && !empty($cliente->phone) ? $cliente->phone : '',
+            'address' => $cliente && !empty($cliente->address) ? $cliente->address : 'Ciudad',
+            'factura' => 1,
+            'details' => 'Factura FEL por faltantes de conteo '.$code,
+            'FEL' => 0,
+            'cui' => 0
+        );
+
+        $this->db->insert('sales', $data);
+
+        $this->db->where('conteo_id', (int)$header->conteo_id);
+        $this->db->update('inventario_conteo', array('sale_code' => $sale_code));
+
+        $message = 'Generó venta '.$sale_code.' para FEL del conteo '.$code;
+        $this->insert_binnacle($message);
+        $this->insert_notification($message, base64_encode('admin/detalles_venta/'.$sale_code), 'ver_ventas', 'Ventas_update');
+
+        return array('ok' => true, 'sale_code' => $sale_code, 'total' => $data['total'], 'num_products' => $num_products);
     }
 
     /** Stock total del producto en todas las sucursales/bodega (antes de una compra). */

@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS `inventario_conteo` (
   `datetime` DATETIME NOT NULL,
   `num_products` INT(11) NOT NULL DEFAULT 0,
   `diff_count` INT(11) NOT NULL DEFAULT 0,
+  `sale_code` VARCHAR(40) NULL DEFAULT NULL,
   PRIMARY KEY (`conteo_id`),
   UNIQUE KEY `uk_conteo_code` (`code`),
   KEY `idx_conteo_status` (`status`),
