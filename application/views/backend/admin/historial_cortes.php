@@ -96,26 +96,29 @@
                             hasta fecha
                             <u><?php echo $final_esp; ?></u>
                         </p>
-                        <?php foreach ($data->result_array() as $row):?>
-                        <div class="row align-items-center mb-4">
-                            <div class="col col-xl-10 col-lg-9 col-md-9 col-sm-12">
-                                <p class="font-weight-mormal font-size-lg timeline-content text-muted pl-3 mb-0">
-                                    <i class="fa fa-genderless text-info icon-xl"></i>
-                                    Corte de caja realizado por: <b><?php echo $this->crud_model->getName('admin', $row['user_id']);?></b>
-                                    en la sucursal: <b><?php echo $this->db->get_where('branch', array('branch_id' => $row['branch_id']))->row()->name;?></b>
-                                    en fecha: <b><?php $Nueva_Fecha = date("d-m-Y", strtotime($row['date_close'])); $Mes_Anyo = strftime("%d de %B de %Y", strtotime($Nueva_Fecha));  echo $Mes_Anyo.' '.date('h:i A', strtotime($row['time_close'])); ?></b>,
-                                    con un monto inicial de <b><?php echo $moneda.number_format($row['amount_initial'],2,'.',',')?></b>
-                                    y un monto final de <b><?php echo $moneda.number_format($row['amount_final'],2,'.',',')?></b>,
-                                    con anotacion: <?php echo $row['notes'];?>
-                                </p>
+                        <?php foreach ($data->result_array() as $row):
+                            $detalle_url = base_url().'admin/historial_cortes/detalle/'.$row['id'];
+                        ?>
+                        <a href="<?php echo $detalle_url;?>" class="d-block text-decoration-none mb-4 corte-historial-item">
+                            <div class="row align-items-center rounded p-3 bg-hover-light">
+                                <div class="col col-xl-10 col-lg-9 col-md-9 col-sm-12">
+                                    <p class="font-weight-mormal font-size-lg timeline-content text-muted pl-3 mb-0">
+                                        <i class="fa fa-genderless text-info icon-xl"></i>
+                                        Corte de caja realizado por: <b class="text-dark"><?php echo $this->crud_model->getName('admin', $row['user_id']);?></b>
+                                        en la sucursal: <b class="text-dark"><?php echo $this->db->get_where('branch', array('branch_id' => $row['branch_id']))->row()->name;?></b>
+                                        en fecha: <b class="text-dark"><?php $Nueva_Fecha = date("d-m-Y", strtotime($row['date_close'])); $Mes_Anyo = strftime("%d de %B de %Y", strtotime($Nueva_Fecha));  echo $Mes_Anyo.' '.date('h:i A', strtotime($row['time_close'])); ?></b>,
+                                        con un monto inicial de <b class="text-dark"><?php echo $moneda.number_format($row['amount_initial'],2,'.',',')?></b>
+                                        y un monto final de <b class="text-dark"><?php echo $moneda.number_format($row['amount_final'],2,'.',',')?></b>,
+                                        con anotacion: <?php echo html_escape($row['notes']);?>
+                                    </p>
+                                </div>
+                                <div class="col col-xl-2 col-lg-3 col-md-3 col-sm-12 text-md-right mt-2 mt-md-0">
+                                    <span class="btn btn-sm btn-light-primary font-weight-bolder">
+                                        Ver detalle
+                                    </span>
+                                </div>
                             </div>
-                            <div class="col col-xl-2 col-lg-3 col-md-3 col-sm-12 text-md-right mt-2 mt-md-0">
-                                <a href="<?php echo base_url();?>admin/historial_cortes/detalle/<?php echo $row['id'];?>"
-                                   class="btn btn-sm btn-light-primary font-weight-bolder">
-                                    Ver detalle
-                                </a>
-                            </div>
-                        </div>
+                        </a>
                         <?php endforeach;?>
                     </div>
                     <?php else: ?>
