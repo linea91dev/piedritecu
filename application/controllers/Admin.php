@@ -2236,6 +2236,19 @@ class Admin extends CI_Controller
         $this->admin_login();
         $this->ver_permisos('ver_cortes');
 
+        if ($param1 == 'detalle' && $param2 != '') {
+            $detalle = $this->crud_model->get_detalle_corte_caja($param2);
+            if ($detalle === false) {
+                $this->session->set_flashdata('error', 'No se encontró el corte de caja.');
+                redirect(base_url().'admin/historial_cortes/', 'refresh');
+            }
+            $page_data['detalle']    = $detalle;
+            $page_data['page_name']  = 'detalle_corte';
+            $page_data['page_title'] = 'Detalle de corte de caja';
+            $this->load->view('backend/index', $page_data);
+            return;
+        }
+
         $date_initial = $this->input->post('date_initial');
         $date_final = $this->input->post('date_final');
         $branch_id = $this->session->userdata('branch_id');

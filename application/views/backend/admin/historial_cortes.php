@@ -97,9 +97,9 @@
                             <u><?php echo $final_esp; ?></u>
                         </p>
                         <?php foreach ($data->result_array() as $row):?>
-                        <div class="row">
-                            <div class="col col-xl-12 col-lg-10 col-md-12 col-sm-12 col-12W">
-                                <p class="font-weight-mormal font-size-lg timeline-content text-muted pl-3">
+                        <div class="row align-items-center mb-4">
+                            <div class="col col-xl-10 col-lg-9 col-md-9 col-sm-12">
+                                <p class="font-weight-mormal font-size-lg timeline-content text-muted pl-3 mb-0">
                                     <i class="fa fa-genderless text-info icon-xl"></i>
                                     Corte de caja realizado por: <b><?php echo $this->crud_model->getName('admin', $row['user_id']);?></b>
                                     en la sucursal: <b><?php echo $this->db->get_where('branch', array('branch_id' => $row['branch_id']))->row()->name;?></b>
@@ -109,7 +109,13 @@
                                     con anotacion: <?php echo $row['notes'];?>
                                 </p>
                             </div>
-                        </div><br>
+                            <div class="col col-xl-2 col-lg-3 col-md-3 col-sm-12 text-md-right mt-2 mt-md-0">
+                                <a href="<?php echo base_url();?>admin/historial_cortes/detalle/<?php echo $row['id'];?>"
+                                   class="btn btn-sm btn-light-primary font-weight-bolder">
+                                    Ver detalle
+                                </a>
+                            </div>
+                        </div>
                         <?php endforeach;?>
                     </div>
                     <?php else: ?>

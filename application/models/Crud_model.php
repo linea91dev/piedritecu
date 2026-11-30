@@ -13754,6 +13754,10 @@ function new_change()
               KEY `idx_caja_mov_branch` (`branch_id`, `created_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
         }
+        if ($this->db->table_exists('cash_history') && !$this->db->field_exists('caja_sesion_id', 'cash_history')) {
+            $this->db->query("ALTER TABLE `cash_history` ADD COLUMN `caja_sesion_id` INT(11) NULL DEFAULT NULL AFTER `id`");
+            $this->db->query("ALTER TABLE `cash_history` ADD INDEX `idx_cash_sesion` (`caja_sesion_id`)");
+        }
     }
 
     function get_caja_abierta($branch_id = null, $user_id = null)
@@ -13945,6 +13949,7 @@ function new_change()
 
         // Compatibilidad con historial de cortes existente
         $hist = array(
+            'caja_sesion_id' => (int)$sesion->caja_sesion_id,
             'user_id' => $this->session->userdata('login_user_id'),
             'branch_id' => $branch_id,
             'date_close' => date('Y-m-d'),
@@ -13967,6 +13972,182 @@ function new_change()
         $this->insert_binnacle($message);
         $this->insert_notification($message, base64_encode('admin/historial_cortes/'), 'ver_cortes', 'Corte_caja');
         return true;
+    }
+
+    /**
+     * Resuelve la sesión de caja asociada a un registro de cash_history.
+     */
+    function resolve_caja_sesion_for_corte($corte)
+    {
+        $this->ensure_caja_tables();
+        if (!$corte) return null;
+
+        if (!empty($corte->caja_sesion_id) || (is_array($corte) && !empty($corte['caja_sesion_id']))) {
+            $sid = is_array($corte) ? (int)$corte['caja_sesion_id'] : (int)$corte->caja_sesion_id;
+            $sesion = $this->db->get_where('caja_sesion', array('caja_sesion_id' => $sid))->row();
+            if ($sesion) return $sesion;
+        }
+
+        $user_id = is_array($corte) ? (int)$corte['user_id'] : (int)$corte->user_id;
+        $branch_id = is_array($corte) ? (int)$corte['branch_id'] : (int)$corte->branch_id;
+        $date_close = is_array($corte) ? $corte['date_close'] : $corte->date_close;
+        $time_close = is_array($corte) ? $corte['time_close'] : $corte->time_close;
+        $close_dt = trim($date_close.' '.$time_close);
+
+        // Buscar sesión cerrada del mismo usuario/sucursal el mismo día
+        $sesion = $this->db->query(
+            "SELECT * FROM caja_sesion
+             WHERE branch_id = ? AND user_open = ? AND status = 0
+             AND DATE(closed_at) = DATE(?)
+             ORDER BY ABS(TIMESTAMPDIFF(SECOND, closed_at, ?)) ASC
+             LIMIT 1",
+            array($branch_id, $user_id, $date_close, $close_dt)
+        )->row();
+        return $sesion ? $sesion : null;
+    }
+
+    /**
+     * Detalle completo de un corte de caja para historial.
+     */
+    function get_detalle_corte_caja($cash_history_id)
+    {
+        $this->ensure_caja_tables();
+        $corte = $this->db->get_where('cash_history', array('id' => (int)$cash_history_id))->row();
+        if (!$corte) return false;
+
+        $sesion = $this->resolve_caja_sesion_for_corte($corte);
+        if ($sesion && !empty($sesion->opened_at) && !empty($sesion->closed_at)) {
+            $from = $sesion->opened_at;
+            $to = $sesion->closed_at;
+        } else {
+            $from = $corte->date_close.' 00:00:00';
+            $to = $corte->date_close.' '.( !empty($corte->time_close) ? $corte->time_close : '23:59:59');
+        }
+
+        $branch_id = (int)$corte->branch_id;
+        $user_id = (int)$corte->user_id;
+
+        // Ventas del periodo (por responsable y sucursal)
+        $ventas = $this->db->query(
+            "SELECT * FROM sales
+             WHERE branch_id = ?
+             AND responsable = ?
+             AND status = 1
+             AND CONCAT(date, ' ', IFNULL(time,'00:00:00')) >= ?
+             AND CONCAT(date, ' ', IFNULL(time,'00:00:00')) <= ?
+             ORDER BY date ASC, time ASC, sales_id ASC",
+            array($branch_id, $user_id, $from, $to)
+        )->result_array();
+
+        $ventas_todas = array();
+        $ventas_fel = array();
+        $ventas_sin_fel = array();
+        $ventas_anuladas = array();
+        $ventas_cobradas = array();
+        $ventas_credito = array();
+
+        foreach ($ventas as $v) {
+            $ventas_todas[] = $v;
+            $fel = isset($v['FEL']) ? (int)$v['FEL'] : 0;
+            $estado = (int)$v['estado'];
+            $credito = (int)$v['credito'];
+
+            if ($estado === 3) {
+                $ventas_anuladas[] = $v;
+                continue;
+            }
+            if ($fel === 1) $ventas_fel[] = $v;
+            else $ventas_sin_fel[] = $v;
+
+            if ($credito === 1 || $estado === 1) {
+                $ventas_credito[] = $v;
+            }
+            if ($estado === 2) {
+                $ventas_cobradas[] = $v;
+            }
+        }
+
+        // Cobros de crédito de ventas (pagos) en el periodo
+        $cobros = $this->db->query(
+            "SELECT cd.*, s.code AS sale_code, s.name AS client_name, s.total AS sale_total
+             FROM credit_details cd
+             INNER JOIN sales s ON s.sales_id = cd.sales_id
+             WHERE cd.status = 1
+             AND s.branch_id = ?
+             AND cd.datetime >= ?
+             AND cd.datetime <= ?
+             AND (cd.responsable_id = ? OR s.responsable = ?)
+             ORDER BY cd.datetime ASC",
+            array($branch_id, $from, $to, $user_id, $user_id)
+        )->result_array();
+
+        // Gastos (egresos) del periodo
+        $gastos = $this->db->query(
+            "SELECT * FROM expense
+             WHERE status = 1
+             AND branch_id = ?
+             AND (table_reference IS NULL OR table_reference = '' OR table_reference != 'shopping')
+             AND (
+                (datetime IS NOT NULL AND datetime != '' AND datetime >= ? AND datetime <= ?)
+                OR ((datetime IS NULL OR datetime = '') AND DATE(date) >= DATE(?) AND DATE(date) <= DATE(?))
+             )
+             ORDER BY date ASC, expense_id ASC",
+            array($branch_id, $from, $to, $from, $to)
+        )->result_array();
+
+        // Compras completadas en el periodo (misma sucursal)
+        $compras = $this->db->query(
+            "SELECT * FROM shopping
+             WHERE status = 1
+             AND branch_id = ?
+             AND type = 1
+             AND DATE(date) >= DATE(?)
+             AND DATE(date) <= DATE(?)
+             ORDER BY date ASC, shopping_id ASC",
+            array($branch_id, $from, $to)
+        )->result_array();
+
+        // Si hay sesión, también tomar movimientos de caja para compras/gastos referenciados
+        $movimientos = array();
+        if ($sesion) {
+            $movimientos = $this->get_movimientos_caja($sesion->caja_sesion_id);
+        }
+
+        $sum = function ($rows, $field = 'total') {
+            $t = 0;
+            foreach ($rows as $r) {
+                $t += isset($r[$field]) ? floatval($r[$field]) : 0;
+            }
+            return $t;
+        };
+
+        return array(
+            'corte' => $corte,
+            'sesion' => $sesion,
+            'from' => $from,
+            'to' => $to,
+            'ventas' => $ventas_todas,
+            'ventas_fel' => $ventas_fel,
+            'ventas_sin_fel' => $ventas_sin_fel,
+            'ventas_anuladas' => $ventas_anuladas,
+            'ventas_cobradas' => $ventas_cobradas,
+            'ventas_credito' => $ventas_credito,
+            'cobros_credito' => $cobros,
+            'gastos' => $gastos,
+            'compras' => $compras,
+            'movimientos' => $movimientos,
+            'totales' => array(
+                'ventas' => $sum($ventas_todas),
+                'fel' => $sum($ventas_fel),
+                'sin_fel' => $sum($ventas_sin_fel),
+                'anuladas' => $sum($ventas_anuladas),
+                'cobradas' => $sum($ventas_cobradas),
+                'credito' => $sum($ventas_credito),
+                'cobros' => $sum($cobros, 'amount'),
+                'gastos' => $sum($gastos, 'amount'),
+                'compras' => $sum($compras)
+            )
+        );
     }
 
     function create_box_cut()
