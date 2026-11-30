@@ -13241,10 +13241,30 @@ function new_change()
         $date_initial = date('Y-m-d', strtotime($date_initial));
         $date_final = date('Y-m-d', strtotime($date_final));
 
+        $this->ensure_caja_tables();
+        $rows = $this->db->query(
+            "SELECT * FROM `cash_history`
+             WHERE branch_id = ?
+             AND DATE(date_close) >= DATE(?)
+             AND DATE(date_close) <= DATE(?)
+             ORDER BY date_close DESC, time_close DESC",
+            array((int)$branch_id, $date_initial, $date_final)
+        )->result_array();
+
+        $detalles = array();
+        foreach ($rows as $r) {
+            $det = $this->get_detalle_corte_caja($r['id']);
+            if ($det !== false) {
+                $detalles[] = $det;
+            }
+        }
+
         $data = array(
             'branch_id' => $branch_id,
             'date_initial' => $date_initial,
-            'date_final' => $date_final
+            'date_final' => $date_final,
+            'rows' => $rows,
+            'detalles' => $detalles
         );
         $html = $this->load->view('backend/viewspdf/cash_history.php', $data, TRUE);
         $pdfFilePath = "resumen_cortes_caja-".date('d-m-Y_H-i-s').".pdf";
