@@ -221,7 +221,7 @@ foreach ($creditos_rows as $cr) {
                                         <div class="d-flex flex-shrink-0">
 
                                             &nbsp;
-                                            <a href="<?php echo base_url().'admin/sale_details/'.$row['code'];?>" id="kt_quick_panel_toggle" class="btn btn-icon btn-bg-light btn-active-color-primary btn-sm me-1" data-toggle="tooltip" title="" data-original-title="Detalles">
+                                            <a href="<?php echo base_url().'admin/detalles_credito/'.$row['code'];?>" class="btn btn-icon btn-bg-light btn-active-color-primary btn-sm me-1" data-toggle="tooltip" title="" data-original-title="Detalles">
                                                 <span class="svg-icon svg-icon-primary svg-icon-2x">
                                                     <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="24px" height="24px" viewBox="0 0 24 24" version="1.1">
                                                         <g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd">
