@@ -135,9 +135,18 @@
                                         </b></span>
                                     </td>
                                     <td>
-                                        <span
-                                            class="label label-lg font-weight-bold label-light-<?php if($row['estado'] == 1){ echo 'warning';}elseif($row['estado'] == 2){echo 'success';}elseif($row['estado'] == 3){echo 'danger';}?> label-inline">
-                                            <?php if($row['estado'] == 1){ echo 'Crédito'; }elseif($row['estado'] == 2){ echo 'Completados' ; }elseif($row['estado'] == 3){echo 'Anulado';} ?>
+                                        <?php
+                                            $estado_txt = 'Sin estado';
+                                            $estado_cls = 'secondary';
+                                            if ((int)$row['estado'] === 1) { $estado_txt = 'Crédito'; $estado_cls = 'warning'; }
+                                            elseif ((int)$row['estado'] === 2) { $estado_txt = 'Completado'; $estado_cls = 'success'; }
+                                            elseif ((int)$row['estado'] === 3) { $estado_txt = 'Anulado'; $estado_cls = 'danger'; }
+                                            elseif ((int)$row['estado'] === 4) { $estado_txt = 'Cambio'; $estado_cls = 'info'; }
+                                            elseif ((int)$row['estado'] === 5) { $estado_txt = 'Aplicado/Guardado'; $estado_cls = 'primary'; }
+                                            elseif ((int)$row['estado'] === 6) { $estado_txt = 'Error FEL'; $estado_cls = 'danger'; }
+                                        ?>
+                                        <span class="label label-lg font-weight-bold label-light-<?php echo $estado_cls;?> label-inline" style="color:#000 !important;">
+                                            <?php echo $estado_txt; ?>
                                         </span>
                                     </td>
                                     <td><span class="text-info"><b>

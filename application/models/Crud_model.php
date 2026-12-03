@@ -3503,8 +3503,9 @@ class Crud_model extends CI_Model {
         else
         {
             $crd = 0;
-            $data['estado'] = 2;
         }
+        // Crédito activo = 1; venta cobrada = 2
+        $data['estado'] = ((int)$crd === 1) ? 1 : 2;
             
         $data['credito']       = $crd;
         $data['type']          = $this->input->post('type');
@@ -4105,7 +4106,8 @@ class Crud_model extends CI_Model {
         $data['date_fel']      = $this->input->post('date_fel');
         $data['serie_fel']     = $this->input->post('serie_fel');
         $data['numero_fel']    = $this->input->post('numero_fel');
-        $data['estado']        = 5;
+        // Crédito debe quedar en estado 1 (activo). 5 = aplicado/guardado solo para no crédito.
+        $data['estado']        = ((int)$crd === 1) ? 1 : 5;
 
         $this->db->insert('sales', $data);
         $sales_id = $this->db->insert_id();
