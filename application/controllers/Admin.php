@@ -324,6 +324,7 @@ class Admin extends CI_Controller
     function venta_editar($param1 = '', $param2 = '', $param3 = '')
     {
         $this->admin_login();
+        $this->crud_model->ensure_sales_credit_days_columns();
 
         if($this->input->post('code') == "")
             $page_data['code'] = $param1;
@@ -1066,6 +1067,7 @@ class Admin extends CI_Controller
     {
         $this->admin_login();
         $this->ver_permisos('crear_ventas');
+        $this->crud_model->ensure_sales_credit_days_columns();
         
         if($param1 !=''){        
             $page_data['pro'] = $param1;
@@ -1080,6 +1082,7 @@ class Admin extends CI_Controller
     {
         $this->admin_login();
         $this->ver_permisos('crear_ventas');
+        $this->crud_model->ensure_sales_credit_days_columns();
 
         if($param1 !=''){        
             $page_data['code'] = $param1;  
@@ -3736,6 +3739,7 @@ class Admin extends CI_Controller
     {
         $this->admin_login();
         $this->ver_permisos('creditos');
+        $this->crud_model->ensure_sales_credit_days_columns();
 
         $page_data['client_id']  = $param1;
         $page_data['page_name']  = 'detalles_creditos';

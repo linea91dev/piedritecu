@@ -158,6 +158,16 @@ $(document).ready(function() {
 
 nw_credito = false;
 
+function toggleDiasCreditoVenta() {
+    if (nw_credito || $('#credito_venta').is(':checked')) {
+        $('#wrap_dias_credito_venta').show(300);
+        $('#dias_credito_venta').attr('required', true);
+    } else {
+        $('#wrap_dias_credito_venta').hide(300);
+        $('#dias_credito_venta').removeAttr('required').val('');
+    }
+}
+
 function new_credito() {
     if (!nw_credito) {
         $('#pago').removeAttr('required');
@@ -175,6 +185,7 @@ function new_credito() {
         nw_credito = false;
         $('.factura').removeAttr('hidden');
     }
+    toggleDiasCreditoVenta();
     verificarCodigo();
 }
 
@@ -608,6 +619,11 @@ function submitform(value) {
     if (!validateSaleBeforeSubmit()) {
         return false;
     }
+    if (nw_credito && !$('#dias_credito_venta').val()) {
+        alert('Selecciona el plazo de crédito (1-30, 31-60, 61-90 o más de 91 días).');
+        $('#dias_credito_venta').focus();
+        return false;
+    }
     $("#sale_form").attr("action", "<?php echo base_url().'admin/ventas/create/'.$code;?>");
     if (nw_credito && elementos > 0) {
         $('.nueva_venta').attr('disabled', true);
@@ -680,6 +696,11 @@ function saveform(value) {
     var fPago = $('#metodo').val();
     var elementos = document.getElementsByClassName("product_name").length;
     if (!validateSaleBeforeSubmit()) {
+        return false;
+    }
+    if (nw_credito && !$('#dias_credito_venta').val()) {
+        alert('Selecciona el plazo de crédito (1-30, 31-60, 61-90 o más de 91 días).');
+        $('#dias_credito_venta').focus();
         return false;
     }
     $("#sale_form").attr("action", "<?php echo base_url().'admin/ventas/create/'.$code;?>");

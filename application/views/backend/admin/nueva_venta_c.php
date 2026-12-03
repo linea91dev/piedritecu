@@ -234,6 +234,16 @@ $(document).ready(function() {
 
 nw_credito = false;
 
+function toggleDiasCreditoVenta() {
+    if (nw_credito || $('#credito_venta').is(':checked')) {
+        $('#wrap_dias_credito_venta').show(300);
+        $('#dias_credito_venta').attr('required', true);
+    } else {
+        $('#wrap_dias_credito_venta').hide(300);
+        $('#dias_credito_venta').removeAttr('required').val('');
+    }
+}
+
 function new_credito() {
     if (!nw_credito) {
         $('#pago').removeAttr('required');
@@ -252,7 +262,7 @@ function new_credito() {
         $('.factura').removeAttr('hidden');
 
     }
-    
+    toggleDiasCreditoVenta();
     verificarCodigo();
 }
 
@@ -949,6 +959,11 @@ function searchEmail() {
 function submitform(value) {
     var fPago = $('#metodo').val();
     var elementos = document.getElementsByClassName("product_name").length;
+    if (nw_credito && !$('#dias_credito_venta').val()) {
+        alert('Selecciona el plazo de crédito (1-30, 31-60, 61-90 o más de 91 días).');
+        $('#dias_credito_venta').focus();
+        return false;
+    }
     if (nw_credito) {
           print_recibo();
     } else if (fPago != '' && elementos > 0) {

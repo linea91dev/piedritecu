@@ -957,7 +957,7 @@
                                             <label>Venta al crédito</label>
                                             <span class="switch switch-sm">
                                                 <label>
-                                                    <input type="checkbox" name="credito" onchange="new_credito()" value="1" />
+                                                    <input type="checkbox" name="credito" id="credito_venta" onchange="new_credito()" value="1" />
                                                     <span></span>
                                                 </label>
                                             </span>
@@ -973,6 +973,19 @@
                                                 <span></span>
                                             </label>
                                         </span>
+                                    </div>
+                                </div>
+                                <div class="col-sm-12" id="wrap_dias_credito_venta" style="display:none;">
+                                    <div class="form-group">
+                                        <label>Plazo de crédito <span class="text-danger">*</span></label>
+                                        <select class="form-control" name="dias_credito" id="dias_credito_venta">
+                                            <option value="">Seleccionar plazo</option>
+                                            <option value="30">1-30 días</option>
+                                            <option value="60">31-60 días</option>
+                                            <option value="90">61-90 días</option>
+                                            <option value="91">Más de 91 días</option>
+                                        </select>
+                                        <small class="text-muted">Define el vencimiento del crédito.</small>
                                     </div>
                                 </div>
                                 <div class="col-sm-12" id="shipping_cost" style="display:none">
@@ -1194,7 +1207,7 @@
                                             <label>Venta al crédito</label>
                                             <span class="switch switch-sm">
                                                 <label>
-                                                    <input type="checkbox" name="credito" onchange="new_credito()" value="1" />
+                                                    <input type="checkbox" name="credito" id="credito_venta" onchange="new_credito()" value="1" />
                                                     <span></span>
                                                 </label>
                                             </span>
@@ -1210,6 +1223,19 @@
                                                 <span></span>
                                             </label>
                                         </span>
+                                    </div>
+                                </div>
+                                <div class="col-sm-12" id="wrap_dias_credito_venta" style="display:none;">
+                                    <div class="form-group">
+                                        <label>Plazo de crédito <span class="text-danger">*</span></label>
+                                        <select class="form-control" name="dias_credito" id="dias_credito_venta">
+                                            <option value="">Seleccionar plazo</option>
+                                            <option value="30">1-30 días</option>
+                                            <option value="60">31-60 días</option>
+                                            <option value="90">61-90 días</option>
+                                            <option value="91">Más de 91 días</option>
+                                        </select>
+                                        <small class="text-muted">Define el vencimiento del crédito.</small>
                                     </div>
                                 </div>
                                 <div class="col-sm-12" id="shipping_cost" style="display:none">

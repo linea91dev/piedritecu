@@ -3508,6 +3508,9 @@ class Crud_model extends CI_Model {
         $data['estado'] = ((int)$crd === 1) ? 1 : 2;
             
         $data['credito']       = $crd;
+        $credit_terms = $this->build_sale_credit_terms(((int)$crd === 1), isset($data['date']) ? $data['date'] : date('Y-m-d'));
+        $data['dias_credito']  = $credit_terms['dias_credito'];
+        $data['date_due']      = $credit_terms['date_due'];
         $data['type']          = $this->input->post('type');
         $data['shipping']      = $this->input->post('shipping');
         $data['shipping_cost'] = $this->input->post('shipping_cost');
@@ -4079,6 +4082,9 @@ class Crud_model extends CI_Model {
             $crd = 0;
             
         $data['credito']       = $crd;
+        $credit_terms = $this->build_sale_credit_terms(((int)$crd === 1), isset($data['date']) ? $data['date'] : date('Y-m-d'));
+        $data['dias_credito']  = $credit_terms['dias_credito'];
+        $data['date_due']      = $credit_terms['date_due'];
         $data['type']          = $this->input->post('type');
         $data['shipping']      = $this->input->post('shipping');
         $data['shipping_cost'] = $this->input->post('shipping_cost');
@@ -4704,9 +4710,16 @@ class Crud_model extends CI_Model {
         if($this->input->post('credito') != 1){
             $data['estado'] = 2;
             $data['total_pagado']= 0;
+            $data['credito'] = 0;
+            $data['dias_credito'] = 0;
+            $data['date_due'] = null;
         }else{
             $data['estado'] = 1;
             $data['credito'] = 1;
+            $sale_date = !empty($data['date']) ? $data['date'] : (isset($sale['date']) ? $sale['date'] : date('Y-m-d'));
+            $credit_terms = $this->build_sale_credit_terms(true, $sale_date);
+            $data['dias_credito'] = $credit_terms['dias_credito'];
+            $data['date_due'] = $credit_terms['date_due'];
         }
         $this->db->where('code', $code);
         $this->db->update('sales', $data);
@@ -8129,6 +8142,69 @@ function new_change()
             $this->db->query("ALTER TABLE `products` ADD COLUMN `code_alt` VARCHAR(60) NULL DEFAULT NULL AFTER `code`");
             $this->db->query("ALTER TABLE `products` ADD INDEX `idx_products_code_alt` (`code_alt`)");
         }
+    }
+
+    function ensure_sales_credit_days_columns()
+    {
+        static $checked = false;
+        if ($checked) return;
+        $checked = true;
+        if (!$this->db->table_exists('sales')) return;
+        if (!$this->db->field_exists('dias_credito', 'sales')) {
+            $this->db->query("ALTER TABLE `sales` ADD COLUMN `dias_credito` INT(11) NOT NULL DEFAULT 0 AFTER `credito`");
+        }
+        if (!$this->db->field_exists('date_due', 'sales')) {
+            $this->db->query("ALTER TABLE `sales` ADD COLUMN `date_due` DATE NULL DEFAULT NULL AFTER `dias_credito`");
+            $this->db->query("ALTER TABLE `sales` ADD INDEX `idx_sales_date_due` (`date_due`)");
+        }
+    }
+
+    /** Normaliza plazo de crédito de ventas: 30, 60, 90 o 91. */
+    function normalize_sale_dias_credito($dias)
+    {
+        $dias = (int)$dias;
+        if (in_array($dias, array(30, 60, 90, 91), true)) {
+            return $dias;
+        }
+        return 0;
+    }
+
+    function get_sale_credit_plazo_label($dias)
+    {
+        $dias = (int)$dias;
+        if ($dias === 30) return '1-30 días';
+        if ($dias === 60) return '31-60 días';
+        if ($dias === 90) return '61-90 días';
+        if ($dias === 91) return 'Más de 91 días';
+        return 'Sin plazo';
+    }
+
+    function calculate_sale_date_due($sale_date, $dias_credito)
+    {
+        $dias = $this->normalize_sale_dias_credito($dias_credito);
+        if ($dias <= 0 || empty($sale_date) || $sale_date === '0000-00-00') {
+            return null;
+        }
+        return date('Y-m-d', strtotime($sale_date.' +'.$dias.' days'));
+    }
+
+    function build_sale_credit_terms($is_credit, $sale_date = null)
+    {
+        $this->ensure_sales_credit_days_columns();
+        if (!$is_credit) {
+            return array('dias_credito' => 0, 'date_due' => null);
+        }
+        $dias = $this->normalize_sale_dias_credito($this->input->post('dias_credito'));
+        if ($dias <= 0) {
+            $dias = 30; // fallback seguro si llegó sin plazo
+        }
+        if (empty($sale_date)) {
+            $sale_date = date('Y-m-d');
+        }
+        return array(
+            'dias_credito' => $dias,
+            'date_due' => $this->calculate_sale_date_due($sale_date, $dias)
+        );
     }
 
     function delete_product($ID){

@@ -1,4 +1,32 @@
-<?php $data = $this->crud_model->get_credits_client($client_id); $moneda = $this->crud_model->get_info("moneda");?>
+<?php
+$data = $this->crud_model->get_credits_client($client_id);
+$moneda = $this->crud_model->get_info("moneda");
+$this->crud_model->ensure_sales_credit_days_columns();
+$creditos_rows = $data->result_array();
+$resumen = array(
+    30 => array('label' => '1-30 días', 'count' => 0, 'total' => 0, 'pendiente' => 0),
+    60 => array('label' => '31-60 días', 'count' => 0, 'total' => 0, 'pendiente' => 0),
+    90 => array('label' => '61-90 días', 'count' => 0, 'total' => 0, 'pendiente' => 0),
+    91 => array('label' => 'Más de 91 días', 'count' => 0, 'total' => 0, 'pendiente' => 0),
+    0 => array('label' => 'Sin plazo', 'count' => 0, 'total' => 0, 'pendiente' => 0),
+);
+$activos = 0;
+$vencidos = 0;
+$hoy = date('Y-m-d');
+foreach ($creditos_rows as $cr) {
+    $dias = isset($cr['dias_credito']) ? (int)$cr['dias_credito'] : 0;
+    if (!isset($resumen[$dias])) $dias = 0;
+    $pend = max(0, floatval($cr['total']) - floatval($cr['total_pagado']));
+    $resumen[$dias]['count']++;
+    $resumen[$dias]['total'] += floatval($cr['total']);
+    $resumen[$dias]['pendiente'] += $pend;
+    if ((int)$cr['estado'] === 1 && $pend > 0) {
+        $activos++;
+        $due = !empty($cr['date_due']) ? $cr['date_due'] : null;
+        if ($due && $due < $hoy) $vencidos++;
+    }
+}
+?>
 <div class="container-fluid">
     <div class="row">
         <div class="col-xl-12">
@@ -6,7 +34,7 @@
                 <div class="card-header flex-wrap border-0 pt-6 pb-0">
                     <div class="card-title">
                         <h3 class="card-label">Créditos
-                            <span class="d-block text-muted pt-2 font-size-sm">Historial de créditos.</span>
+                            <span class="d-block text-muted pt-2 font-size-sm">Historial de créditos y plazos de vencimiento.</span>
                         </h3>
                     </div>
                     <div>
@@ -26,7 +54,7 @@
                             </span> Regresar a clientes
                         </a>
                     </div>
-                    <?php if($data->num_rows() > 0):?>
+                    <?php if(count($creditos_rows) > 0):?>
                     <div class="card-toolbar">
                         <div class="dropdown dropdown-inline mr-2">
                             <button type="button" class="btn btn-light-primary font-weight-bolder dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
@@ -69,7 +97,26 @@
                     <?php endif;?>
                 </div>
                 <div class="card-body">
-                    <?php if($data->num_rows() > 0):?>
+                    <?php if(count($creditos_rows) > 0):?>
+
+                    <div class="row mb-6">
+                        <div class="col-md-3 mb-3">
+                            <div class="bg-light-primary rounded p-4">
+                                <div class="text-muted">Créditos</div>
+                                <div class="font-weight-bolder font-size-h4"><?php echo count($creditos_rows);?></div>
+                                <small><?php echo $activos;?> activos · <?php echo $vencidos;?> vencidos</small>
+                            </div>
+                        </div>
+                        <?php foreach (array(30,60,90,91) as $k): ?>
+                        <div class="col-md-2 mb-3">
+                            <div class="bg-light rounded p-4 border">
+                                <div class="text-muted"><?php echo $resumen[$k]['label'];?></div>
+                                <div class="font-weight-bolder"><?php echo (int)$resumen[$k]['count'];?></div>
+                                <small>Pend.: <?php echo $moneda.number_format($resumen[$k]['pendiente'],2,'.',',');?></small>
+                            </div>
+                        </div>
+                        <?php endforeach; ?>
+                    </div>
 
                     <form class="mb-15">
                         <div class="row mb-6">
@@ -115,15 +162,22 @@
                                     <th>Fecha</th>
                                     <th>Estado</th>
                                     <th>Cliente</th>
-                                    <th>Forma de pago</th>
+                                    <th>Plazo</th>
+                                    <th>Vencimiento</th>
                                     <th>Vendedor</th>
-                                    <th>Envío</th>
                                     <th>Total</th>
+                                    <th>Pendiente</th>
                                     <th>Acciones</th>
                                 </tr>
                             </thead>
                             <tbody id='table'>
-                                <?php $n=1; foreach($data->result_array() as $row): ?>
+                                <?php $n=1; foreach($creditos_rows as $row):
+                                    $dias = isset($row['dias_credito']) ? (int)$row['dias_credito'] : 0;
+                                    $plazo = $this->crud_model->get_sale_credit_plazo_label($dias);
+                                    $due = !empty($row['date_due']) ? $row['date_due'] : $this->crud_model->calculate_sale_date_due($row['date'], $dias);
+                                    $pend = max(0, floatval($row['total']) - floatval($row['total_pagado']));
+                                    $is_overdue = ((int)$row['estado'] === 1 && $pend > 0 && !empty($due) && $due < $hoy);
+                                ?>
                                 <tr>
                                     <td>
                                         <?php echo $n++; ?>
@@ -135,30 +189,32 @@
                                         echo $Mes_Anyo?>
                                     </td>
                                     <td>
-                                        <span class="label label-lg font-weight-bold label-light-<?php if($row['estado'] == 1){ echo 'warning';}elseif($row['estado'] == 2){echo 'success';}elseif($row['estado'] == 3){echo 'danger';}?> label-inline">
-                                            <?php if($row['estado'] == 1){ echo 'Credito'; }elseif($row['estado'] == 2){ echo 'Completados' ; }elseif($row['estado'] == 3){echo 'Anulado';} ?>
+                                        <span class="label label-lg font-weight-bold label-light-<?php if($row['estado'] == 1){ echo 'warning';}elseif($row['estado'] == 2){echo 'success';}elseif($row['estado'] == 3){echo 'danger';}?> label-inline" style="color:#000 !important;">
+                                            <?php if($row['estado'] == 1){ echo 'Credito'; }elseif($row['estado'] == 2){ echo 'Completados' ; }elseif($row['estado'] == 3){echo 'Anulado';} else { echo 'N/A'; } ?>
                                         </span>
+                                        <?php if ($is_overdue): ?>
+                                            <span class="label label-light-danger label-inline ml-1" style="color:#000 !important;">Vencido</span>
+                                        <?php endif; ?>
                                     </td>
                                     <td><span class="text-info"><b>
                                                 <?php echo ($row['name']!='') ?  $row['name'] : 'Sin datos' ;?>
                                             </b></span></td>
-                                    <td><span class="text-dark"><b>
-                                                <?php echo ($row['metodo']!='') ?  $row['metodo'] : 'Sin datos' ;?>
-                                            </b></span></td>
+                                    <td><span class="text-dark"><b><?php echo $plazo;?></b></span></td>
+                                    <td>
+                                        <?php if ($due): ?>
+                                            <b class="<?php echo $is_overdue ? 'text-danger' : '';?>"><?php echo date('d/m/Y', strtotime($due));?></b>
+                                        <?php else: ?>
+                                            <span class="text-muted">—</span>
+                                        <?php endif; ?>
+                                    </td>
                                     <td>
                                         <?php echo $this->crud_model->getName('admin', $row['responsable']);?>
                                     </td>
                                     <td>
-                                        <center>
-                                            <?php if($row['shipping']==1):?>
-                                            <i class="fas fa-check text-success"></i>
-                                            <?php else:?>
-                                            <i class="fa fa-times text-danger"></i>
-                                            <?php endif;?>
-                                        </center>
+                                        <?php echo $moneda.number_format($row['total'],2,'.',',');?>
                                     </td>
                                     <td>
-                                        <?php echo $moneda.number_format($row['total'],2,'.',',');?>
+                                        <?php echo $moneda.number_format($pend,2,'.',',');?>
                                     </td>
                                     <td>
 

@@ -211,7 +211,7 @@
                                                         <label>Venta al crédito</label>
                                                         <span class="switch switch-sm">
                                                             <label>
-                                                                <input type="checkbox" name="credito" value="1" />
+                                                                <input type="checkbox" name="credito" id="credito_venta_edit" value="1" <?php if(!empty($rw['credito']) && (int)$rw['credito']===1) echo 'checked';?> />
                                                                 <span></span>
                                                             </label>
                                                         </span>
@@ -229,6 +229,20 @@
                                                             </label>
                                                         </span>
                                                     </div>
+                                                </div>
+                                            </div>
+                                            <div class="col-sm-12" id="wrap_dias_credito_venta_edit" style="<?php echo (!empty($rw['credito']) && (int)$rw['credito']===1) ? '' : 'display:none;';?>">
+                                                <div class="form-group">
+                                                    <label>Plazo de crédito <span class="text-danger">*</span></label>
+                                                    <?php $dias_sel = isset($rw['dias_credito']) ? (int)$rw['dias_credito'] : 0; ?>
+                                                    <select class="form-control" name="dias_credito" id="dias_credito_venta_edit" <?php if(!empty($rw['credito']) && (int)$rw['credito']===1) echo 'required';?>>
+                                                        <option value="">Seleccionar plazo</option>
+                                                        <option value="30" <?php if($dias_sel===30) echo 'selected';?>>1-30 días</option>
+                                                        <option value="60" <?php if($dias_sel===60) echo 'selected';?>>31-60 días</option>
+                                                        <option value="90" <?php if($dias_sel===90) echo 'selected';?>>61-90 días</option>
+                                                        <option value="91" <?php if($dias_sel===91) echo 'selected';?>>Más de 91 días</option>
+                                                    </select>
+                                                    <small class="text-muted">Define el vencimiento del crédito.</small>
                                                 </div>
                                             </div>
                                         </div>
@@ -450,7 +464,7 @@ var moneda = '<?php echo $moneda; ?>';
 var user_type = '<?php echo $user_type;?>';
 var rol = '<?php echo $rol;?>';
 var addProduct = false;
-var credito = false;
+var credito = <?php echo (!empty($rw['credito']) && (int)$rw['credito']===1) ? 'true' : 'false';?>;
 
  $(document).ready(function () {
             $('input[name="credito"]').change(function () {
@@ -458,10 +472,14 @@ var credito = false;
                     $('#metodo').removeAttr('required');
                      $('#resumen').hide();
                      credito = true;
+                     $('#wrap_dias_credito_venta_edit').show(300);
+                     $('#dias_credito_venta_edit').attr('required', true);
                 } else {
                     $('#metodo').attr('required', 'required');
                     $('#resumen').show();
                     credito = false;
+                    $('#wrap_dias_credito_venta_edit').hide(300);
+                    $('#dias_credito_venta_edit').removeAttr('required').val('');
                 }
             });
         });
@@ -859,6 +877,11 @@ function sum(id, i, v)
         
         var elementos = document.getElementsByClassName("product_name").length;
         //console.log("fPago:", fPago, "elementos:", elementos, "User type:", user_type, "Rol:", rol, "URL:", url);
+        if (credito && !$('#dias_credito_venta_edit').val()) {
+            alert('Selecciona el plazo de crédito (1-30, 31-60, 61-90 o más de 91 días).');
+            $('#dias_credito_venta_edit').focus();
+            return false;
+        }
         if ($("#sale_form")[0].checkValidity()) {
            if(credito==false){
             if ((fPago != '' && (user_type == '1' || rol == '4') && elementos > 0) || (fPago == '' && user_type != '1' && (rol == '8'||rol == '10') && elementos > 0)) {
