@@ -7966,8 +7966,10 @@ function new_change()
             $data['type_product_id'] = $this->db->insert_id();
         }
 
+        $this->ensure_product_code_alt_column();
         $data['name']               = $this->input->post('name');
         $data['code']               = $codigo;
+        $data['code_alt']           = trim((string)$this->input->post('code_alt'));
         $data['alert']              = $this->input->post('alert');
         $data['presentation']       = $this->input->post('selected_caja');
         $data['weight']             = $this->input->post('weight');
@@ -8079,10 +8081,12 @@ function new_change()
             $data['type_product_id'] = $this->db->insert_id();
         }
         
+        $this->ensure_product_code_alt_column();
         $data['class_product_id'] = $this->input->post('class_product_id');
         $data['type_product_id'] = $this->input->post('type_product_id');
         $data['name']               = $this->input->post('name');
         $data['code']               = $this->input->post('code');
+        $data['code_alt']           = trim((string)$this->input->post('code_alt'));
         $data['precio_mayorista']   = $this->input->post('may');
         $data['precio_ferretero']   = $this->input->post('ferretero');
         $provider_ids               = $this->resolve_product_providers_from_post();
@@ -8112,6 +8116,17 @@ function new_change()
         $this->sync_product_providers($ID, $provider_ids);
         $message = 'Ha actualizado el producto: '.$this->input->post('name');
         $this->insert_binnacle($message);        
+    }
+
+    function ensure_product_code_alt_column()
+    {
+        static $checked = false;
+        if ($checked) return;
+        $checked = true;
+        if ($this->db->table_exists('products') && !$this->db->field_exists('code_alt', 'products')) {
+            $this->db->query("ALTER TABLE `products` ADD COLUMN `code_alt` VARCHAR(60) NULL DEFAULT NULL AFTER `code`");
+            $this->db->query("ALTER TABLE `products` ADD INDEX `idx_products_code_alt` (`code_alt`)");
+        }
     }
 
     function delete_product($ID){

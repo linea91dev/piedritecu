@@ -81,6 +81,15 @@
                             </div>
                             <div class="col-sm-6">
                                 <div class="form-group">
+                                    <label>Código alterno</label>
+                                    <div class="input-group">
+                                        <input type="text" class="form-control" name="code_alt" maxlength="60" placeholder="Código alterno / proveedor" value="<?php echo isset($row['code_alt']) ? htmlspecialchars($row['code_alt']) : '';?>" />
+                                    </div>
+                                    <small class="text-muted">Opcional. Otro código para búsqueda o referencia.</small>
+                                </div>
+                            </div>
+                            <div class="col-sm-6">
+                                <div class="form-group">
                                     <label>Clase de producto <span class="text-danger">*</span></label>
                                     <div class="input-group">
                                         <select class="form-control" name='class_product_id'  required >

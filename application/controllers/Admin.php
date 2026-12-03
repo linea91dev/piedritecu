@@ -502,6 +502,7 @@ class Admin extends CI_Controller
     function nuevo_producto($param1 = '' ,$param2 = '' ,$param3 ='')
     {
         $this->admin_login();
+        $this->crud_model->ensure_product_code_alt_column();
         //$this->ver_permisos('crear_productos');
         if($param1 == 'create')
         {
@@ -809,6 +810,7 @@ class Admin extends CI_Controller
         }
 
         //$this->ver_permisos('editar_productos');
+        $this->crud_model->ensure_product_code_alt_column();
         
         $page_data['ID']         = $param1;
         $page_data['page_name']  = 'producto_edit';

@@ -73,6 +73,15 @@
                                     <span class="text-danger" id="msg_error"></span>
                                 </div>
                             </div>
+                            <div class="col-sm-4">
+                                <div class="form-group">
+                                    <label>Código alterno</label>
+                                    <div class="input-group">
+                                        <input type="text" class="form-control" name="code_alt" id="code_alt" maxlength="60" placeholder="Código alterno / proveedor" />
+                                    </div>
+                                    <small class="text-muted">Opcional. Otro código para búsqueda o referencia.</small>
+                                </div>
+                            </div>
                             <div class="col-sm-6">
                                 <div class="form-group">
                                     <label>Clase de producto <span class="text-danger">*</span></label>
