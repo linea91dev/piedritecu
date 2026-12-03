@@ -13420,6 +13420,109 @@ function new_change()
         $objWriter->save('php://output');
     }
 
+    /** Estado de cuenta de créditos por proveedor. */
+    public function downloadPDFEstadoCuentaCreditoProveedor($provider_id)
+    {
+        $this->ensure_shopping_credit_days_columns();
+        $data = array(
+            'status' => '1',
+            'provider_id' => (int)$provider_id
+        );
+        $html = $this->load->view('backend/viewspdf/estado_cuenta_credito_proveedor.php', $data, TRUE);
+        $pdfFilePath = 'Estado_Cuenta_Credito_Proveedor_'.$provider_id.'_'.date('d-m-Y_H-i-s').'.pdf';
+        $this->load->library('M_pdf');
+        $mpdf = new mPDF('utf-8', 'A4-L');
+        $mpdf->packTableData = true;
+        $mpdf->WriteHTML($html, 2);
+        $mpdf->Output($pdfFilePath, 'I');
+    }
+
+    public function downloadExcelEstadoCuentaCreditoProveedor($provider_id)
+    {
+        $this->ensure_shopping_credit_days_columns();
+        $proveedor = $this->db->get_where('provider', array('provider_id' => (int)$provider_id))->row();
+        $creditos = $this->get_credits_provider($provider_id)->result_array();
+        $hoy_ts = strtotime(date('Y-m-d'));
+
+        $objPHPExcel = new PHPExcel();
+        $objPHPExcel->setActiveSheetIndex(0);
+        $sheet = $objPHPExcel->getActiveSheet();
+        $sheet->setTitle('Credito proveedor');
+
+        $sheet->setCellValue('A1', 'ESTADO DE CUENTA #CREDITO PROVEEDOR');
+        $sheet->setCellValue('A2', 'Proveedor: '.($proveedor ? $proveedor->name : ''));
+        $sheet->setCellValue('A3', 'NIT: '.($proveedor && !empty($proveedor->nit) ? $proveedor->nit : ''));
+        $sheet->setCellValue('A4', 'Fecha Impresion: '.date('d/m/Y H:i'));
+
+        $headers = array('ID','CODIGO','FACTURA','FECHA','DIAS CREDITO','DIAS RESTANTES','VENCIMIENTO','ESTADO','TOTAL','MORA','ABONADO','SALDO');
+        $col = 'A';
+        foreach ($headers as $h) {
+            $sheet->setCellValue($col.'6', $h);
+            $col++;
+        }
+
+        $r = 7;
+        $sum_total = 0; $sum_mora = 0; $sum_abonado = 0; $sum_saldo = 0;
+        foreach ($creditos as $row) {
+            $total = floatval($row['total']);
+            $abonado = floatval($row['total_pagado']);
+            $saldo = max(0, $total - $abonado);
+            $mora = 0;
+            $dias = isset($row['dias_credito']) ? (int)$row['dias_credito'] : 0;
+            $due = !empty($row['date_due']) ? $row['date_due'] : $this->calculate_sale_date_due($row['date'], $dias);
+            if ($dias <= 0 && !empty($due) && !empty($row['date']) && $row['date'] !== '0000-00-00') {
+                $dias = (int)round((strtotime($due) - strtotime($row['date'])) / 86400);
+                if ($dias < 0) $dias = 0;
+            }
+            $dias_rest = '';
+            $due_fmt = '';
+            if (!empty($due) && $due !== '0000-00-00') {
+                $due_fmt = date('d/m/Y', strtotime($due));
+                $dias_rest = (int)floor((strtotime($due) - $hoy_ts) / 86400);
+            }
+            $estado_txt = 'PENDIENTE';
+            if ((int)$row['credito'] === 0 || $saldo <= 0) $estado_txt = 'PAGADO';
+            elseif ($dias_rest !== '' && $dias_rest < 0 && $saldo > 0) $estado_txt = 'VENCIDO';
+
+            $sheet->setCellValue('A'.$r, (int)$row['shopping_id']);
+            $sheet->setCellValue('B'.$r, $row['code']);
+            $sheet->setCellValue('C'.$r, !empty($row['factura']) ? $row['factura'] : '---');
+            $sheet->setCellValue('D'.$r, date('d/m/Y', strtotime($row['date'])));
+            $sheet->setCellValue('E'.$r, (int)$dias);
+            $sheet->setCellValue('F'.$r, $dias_rest === '' ? '' : $dias_rest);
+            $sheet->setCellValue('G'.$r, $due_fmt);
+            $sheet->setCellValue('H'.$r, $estado_txt);
+            $sheet->setCellValue('I'.$r, round($total, 2));
+            $sheet->setCellValue('J'.$r, round($mora, 2));
+            $sheet->setCellValue('K'.$r, round($abonado, 2));
+            $sheet->setCellValue('L'.$r, round($saldo, 2));
+            $sum_total += $total; $sum_mora += $mora; $sum_abonado += $abonado; $sum_saldo += $saldo;
+            $r++;
+        }
+        $sheet->setCellValue('H'.$r, 'TOTALES');
+        $sheet->setCellValue('I'.$r, round($sum_total, 2));
+        $sheet->setCellValue('J'.$r, round($sum_mora, 2));
+        $sheet->setCellValue('K'.$r, round($sum_abonado, 2));
+        $sheet->setCellValue('L'.$r, round($sum_saldo, 2));
+
+        foreach (range('A', 'L') as $columnID) {
+            $sheet->getColumnDimension($columnID)->setAutoSize(true);
+        }
+
+        header('Pragma: public');
+        header('Expires: 0');
+        header('Cache-Control: must-revalidate, post-check=0, pre-check=0');
+        header('Content-Type: application/force-download');
+        header('Content-Type: application/octet-stream');
+        header('Content-Type: application/download');
+        header('Content-Type: application/vnd.ms-excel');
+        header('Content-Disposition: attachment;filename="Estado_Cuenta_Credito_Proveedor_'.$provider_id.'_'.date('d-m-y_H-i-s').'.xlsx"');
+        header('Content-Transfer-Encoding: binary ');
+        $objWriter = new PHPExcel_Writer_Excel2007($objPHPExcel);
+        $objWriter->setOffice2003Compatibility(true);
+        $objWriter->save('php://output');
+    }
+
     public function downloadPDFCredito($code)
     {
         $hoy = date('d-m-Y_h:i:s');
