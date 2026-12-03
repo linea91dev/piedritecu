@@ -2390,7 +2390,8 @@ class Admin extends CI_Controller
                 $date_start,
                 $date_end,
                 $this->input->post('other_discount'),
-                $payroll_name
+                $payroll_name,
+                $this->input->post('salary')
             );
 
             if ($total <= 0) {
@@ -2476,7 +2477,8 @@ class Admin extends CI_Controller
     {
         $this->admin_login();
         $this->ver_permisos('pagar_planillas');
-        
+        $this->crud_model->ensure_admin_baja_columns();
+
         $page_data['page_name']  = 'pagar_planillas';
         $page_data['page_title'] = "Pago de Planillas";
         $this->load->view('backend/index', $page_data);

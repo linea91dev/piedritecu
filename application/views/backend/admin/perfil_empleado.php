@@ -238,6 +238,21 @@
                                             <small>Base para planilla interna. Si no aplica dejar vacío o ingresar 0.</small>
                                         </div>
                                     </div>
+                                    <div class="col-sm-4">
+                                        <div class="form-group">
+                                            <label>Suspensión IGSS</label>
+                                            <span class="switch switch-sm">
+                                                <label>
+                                                    <input type="checkbox" name="igss_suspendido" value="1"
+                                                        <?php if (!empty($row['igss_suspendido']) && (int)$row['igss_suspendido'] === 1) echo 'checked';?> />
+                                                    <span></span>
+                                                </label>
+                                            </span>
+                                            <small class="d-block">
+                                                Si está activo, en planilla el salario no se calcula automático: se ingresa manual.
+                                            </small>
+                                        </div>
+                                    </div>
                                     <div class="col-sm-6">
                                         <div class="form-group">
                                             <label>Contraseña actual</label>

@@ -156,7 +156,7 @@ class Crud_model extends CI_Model {
         return max(0, (float) $salary);
     }
 
-    function calculate_payroll_total($employees, $discounts, $advances, $remunerations, $date_start, $date_end, $other_discounts = array(), $payroll_name = '')
+    function calculate_payroll_total($employees, $discounts, $advances, $remunerations, $date_start, $date_end, $other_discounts = array(), $payroll_name = '', $salaries = array())
     {
         if (!is_array($employees)) {
             return 0;
@@ -165,12 +165,16 @@ class Crud_model extends CI_Model {
         $has_other_discount = in_array($payroll_name, array('Oficial', 'Interna'), true);
         $total = 0;
         foreach ($employees as $index => $employee_id) {
-            $employee = $this->db->select('salary, complemento')->get_where('admin', array('admin_id' => $employee_id))->row();
+            $employee = $this->db->select('salary, complemento, igss_suspendido')->get_where('admin', array('admin_id' => $employee_id))->row();
             if (!$employee) {
                 continue;
             }
 
-            $salary         = $this->calculate_proportional_salary($this->get_employee_base_salary($employee, $payroll_name), $date_start, $date_end);
+            if ($this->is_employee_igss_suspended($employee) && isset($salaries[$index]) && $salaries[$index] !== '') {
+                $salary = max(0, (float) $salaries[$index]);
+            } else {
+                $salary = $this->calculate_proportional_salary($this->get_employee_base_salary($employee, $payroll_name), $date_start, $date_end);
+            }
             $discount       = max(0, (float) (isset($discounts[$index]) ? $discounts[$index] : 0));
             $advance        = max(0, (float) (isset($advances[$index]) ? $advances[$index] : 0));
             $other_discount = $has_other_discount ? max(0, (float) (isset($other_discounts[$index]) ? $other_discounts[$index] : 0)) : 0;
@@ -1659,6 +1663,7 @@ class Crud_model extends CI_Model {
         $fecha_baja = $this->parse_date_input($this->input->post('fecha_baja'));
         $data['fecha_baja']    = $fecha_baja ? $fecha_baja : null;
         $data['motivo_retiro'] = trim((string) $this->input->post('motivo_retiro'));
+        $data['igss_suspendido'] = ($this->input->post('igss_suspendido') == 1) ? 1 : 0;
         $data['job']           = $this->input->post('job');    
         $data['sucursal']      = serialize($this->input->post('branch'));
 
@@ -1789,6 +1794,20 @@ class Crud_model extends CI_Model {
         if (!in_array('motivo_retiro', $fields)) {
             $this->db->query("ALTER TABLE `admin` ADD COLUMN `motivo_retiro` TEXT NULL AFTER `fecha_baja`");
         }
+        if (!in_array('igss_suspendido', $fields)) {
+            $this->db->query("ALTER TABLE `admin` ADD COLUMN `igss_suspendido` TINYINT(1) NOT NULL DEFAULT 0 AFTER `complemento`");
+        }
+    }
+
+    function is_employee_igss_suspended($employee)
+    {
+        if (is_array($employee)) {
+            return !empty($employee['igss_suspendido']) && (int)$employee['igss_suspendido'] === 1;
+        }
+        if (is_object($employee)) {
+            return !empty($employee->igss_suspendido) && (int)$employee->igss_suspendido === 1;
+        }
+        return false;
     }
 
     function update_employee($ID){
@@ -5761,15 +5780,20 @@ function new_change()
         $bonus_min_start = null;
         $bonus_max_end = null;
         for ($i=0; $i < $num_empleados ; $i++) {
-                $employee_data = $this->db->select('salary, complemento')->get_where('admin', array('admin_id' => $employee[$i]))->row();
+                $employee_data = $this->db->select('salary, complemento, igss_suspendido')->get_where('admin', array('admin_id' => $employee[$i]))->row();
                 if (!$employee_data) {
                     continue;
                 }
+                $igss_manual = $this->is_employee_igss_suspended($employee_data);
 
                 if ($is_bonus) {
                     $row_start = isset($emp_date_start[$i]) ? $emp_date_start[$i] : $data['date_start'];
                     $row_end   = isset($emp_date_end[$i]) ? $emp_date_end[$i] : $data['date_end'];
-                    $salary_value         = $this->calculate_bonus_salary($employee_data->salary, $row_start, $row_end);
+                    if ($igss_manual && isset($salary_posted[$i]) && $salary_posted[$i] !== '') {
+                        $salary_value = max(0, (float) $salary_posted[$i]);
+                    } else {
+                        $salary_value = $this->calculate_bonus_salary($employee_data->salary, $row_start, $row_end);
+                    }
                     $discount_value       = max(0, (float) (isset($discount[$i]) ? $discount[$i] : 0));
                     $advance_value        = max(0, (float) (isset($advance[$i]) ? $advance[$i] : 0));
                     $other_discount_value = 0;
@@ -5783,7 +5807,11 @@ function new_change()
                 } else {
                     $row_start = $data['date_start'];
                     $row_end   = $data['date_end'];
-                    $salary_value         = $this->calculate_proportional_salary($this->get_employee_base_salary($employee_data, $data['payroll_name']), $data['date_start'], $data['date_end']);
+                    if ($igss_manual && isset($salary_posted[$i]) && $salary_posted[$i] !== '') {
+                        $salary_value = max(0, (float) $salary_posted[$i]);
+                    } else {
+                        $salary_value = $this->calculate_proportional_salary($this->get_employee_base_salary($employee_data, $data['payroll_name']), $data['date_start'], $data['date_end']);
+                    }
                     $discount_value       = max(0, (float) (isset($discount[$i]) ? $discount[$i] : 0));
                     $advance_value        = max(0, (float) (isset($advance[$i]) ? $advance[$i] : 0));
                     $other_discount_value = $has_other_discount ? max(0, (float) (isset($other_discount[$i]) ? $other_discount[$i] : 0)) : 0;

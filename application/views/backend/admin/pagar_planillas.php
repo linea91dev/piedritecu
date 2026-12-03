@@ -143,10 +143,15 @@ $planilla = $this->crud_model->get_info("planilla");
                                             </tr>
                                         </thead>
                                         <tbody>
-                                            <?php $users = $this->db->get_where('admin', array('status'=>1,'job !=' => 0 ))->result_array(); foreach ($users as $user): $_id = $user['admin_id'];?>
+                                            <?php $users = $this->db->get_where('admin', array('status'=>1,'job !=' => 0 ))->result_array(); foreach ($users as $user): $_id = $user['admin_id'];
+                                                $igss_suspendido = !empty($user['igss_suspendido']) && (int)$user['igss_suspendido'] === 1;
+                                            ?>
 
-                                            <tr class="payroll-row" data-employee-id="<?php echo $_id;?>">
+                                            <tr class="payroll-row" data-employee-id="<?php echo $_id;?>" data-igss-suspendido="<?php echo $igss_suspendido ? '1' : '0';?>">
                                                 <td><?php echo $user['name'].' '.$user['last_name'];?>
+                                                    <?php if ($igss_suspendido): ?>
+                                                        <span class="label label-light-warning label-inline ml-1" style="color:#000 !important;">IGSS suspendido</span>
+                                                    <?php endif; ?>
                                                     <input type="hidden" name='employee[]'
                                                         value="<?php echo  $user['admin_id'];?>">
                                                 </td>
@@ -154,15 +159,29 @@ $planilla = $this->crud_model->get_info("planilla");
                                                     $salary_base = max(0, (float) $user['salary']);
                                                     $complemento_base = max(0, (float) (isset($user['complemento']) ? $user['complemento'] : 0));
                                                     $salario_mensual = $this->crud_model->get_employee_base_salary($user, 'Oficial');
-                                                    $salario = $this->crud_model->calculate_proportional_salary($salario_mensual, $date_start_pay, $date_end_pay);
+                                                    $salario = $igss_suspendido ? 0 : $this->crud_model->calculate_proportional_salary($salario_mensual, $date_start_pay, $date_end_pay);
+                                                    if ($igss_suspendido):
                                                     ?>
+                                                    <input type="number" class="form-control" style="width:110px"
+                                                        name="salary[]" id='salary-<?php echo $_id;?>'
+                                                        data-monthly-salary="<?php echo $salary_base;?>"
+                                                        data-complemento="<?php echo $complemento_base;?>"
+                                                        data-igss-suspendido="1"
+                                                        min="0" step="any" value=""
+                                                        placeholder="Manual"
+                                                        onblur="sumar(<?php echo $_id;?>)"
+                                                        oninput="sumar(<?php echo $_id;?>)">
+                                                    <small class="text-muted d-block">Ingresar salario manual</small>
+                                                    <?php else: ?>
                                                     <span id="salary-display-<?php echo $_id;?>"
                                                         class="text-info font-weight-bolder"><?php echo $moneda.number_format($salario,2,'.',',');?></span>
                                                     <input type="hidden" name="salary[]" id='salary-<?php echo $_id;?>'
                                                         data-monthly-salary="<?php echo $salary_base;?>"
                                                         data-complemento="<?php echo $complemento_base;?>"
+                                                        data-igss-suspendido="0"
                                                         min="0" step="any" value='<?php echo $salario;?>'
                                                         onblur="sumar(<?php echo $_id;?>)">
+                                                    <?php endif; ?>
                                                 </td>
                                                 <td class="col-legal-oficial"><input type="number" step="any" class="form-control legal-input"
                                                         style="width:75px" min="0" name='discount[]'
@@ -383,6 +402,15 @@ function recalcularPlanilla() {
     $('.payroll-row').each(function() {
         var employeeId = $(this).attr('data-employee-id');
         var salaryInput = $('#salary-' + employeeId);
+        var igssSuspendido = String($(this).attr('data-igss-suspendido')) === '1' ||
+            String(salaryInput.attr('data-igss-suspendido')) === '1';
+
+        // Empleados con suspensión IGSS: el salario se captura manual, no se recalcula.
+        if (igssSuspendido) {
+            sumar(employeeId, false);
+            return;
+        }
+
         var monthlyBase = getMonthlyBaseForPayroll(salaryInput);
         var salary = calcularSalarioProporcional(monthlyBase, desde, hasta);
 
