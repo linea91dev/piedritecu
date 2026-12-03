@@ -2997,6 +2997,7 @@ class Admin extends CI_Controller
         }
         
         $this->ver_permisos('proveedores');
+        $this->crud_model->ensure_shopping_credit_days_columns();
 
         if($param1 == 'create')
         {   
@@ -4337,10 +4338,23 @@ class Admin extends CI_Controller
         $this->load->view('backend/index', $page_data);
     }
     
+    function detalles_creditos_proveedor($provider_id = '')
+    {
+        $this->admin_login();
+        $this->ver_permisos('creditos');
+        $this->crud_model->ensure_shopping_credit_days_columns();
+
+        $page_data['provider_id'] = (int)$provider_id;
+        $page_data['page_name']   = 'detalles_creditos_proveedor';
+        $page_data['page_title']  = 'Créditos del proveedor';
+        $this->load->view('backend/index', $page_data);
+    }
+
     function detalles_creditos_prov($code = '', $param1 = '', $param2 = '')
     {
         $this->admin_login();
         $this->ver_permisos('creditos');
+        $this->crud_model->ensure_shopping_credit_days_columns();
         log_message('error',$code);
 
         if ($param1 == 'add_pay') {

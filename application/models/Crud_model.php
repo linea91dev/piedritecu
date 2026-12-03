@@ -3261,6 +3261,19 @@ class Crud_model extends CI_Model {
         return $this->db->get_where('sales', array('branch_id'=>$branch_id, 'credito'=>1 , 'status'=>1, 'client_id'=>$client_id));
     }
 
+    function get_credits_provider($provider_id)
+    {
+        $this->ensure_shopping_credit_days_columns();
+        $branch_id = $this->session->userdata('branch_id');
+        $this->db->order_by('shopping_id', 'desc');
+        return $this->db->get_where('shopping', array(
+            'branch_id' => $branch_id,
+            'credito' => 1,
+            'status' => 1,
+            'provider' => (int)$provider_id
+        ));
+    }
+
     function get_sale()
     {   
         $branch_id = $this->session->userdata('branch_id');
@@ -8185,7 +8198,25 @@ function new_change()
         }
     }
 
-    /** Normaliza plazo de crédito de ventas: 30, 60, 90 o 91. */
+    function ensure_shopping_credit_days_columns()
+    {
+        static $checked = false;
+        if ($checked) return;
+        $checked = true;
+        if (!$this->db->table_exists('shopping')) return;
+        if (!$this->db->field_exists('dias_credito', 'shopping')) {
+            $this->db->query("ALTER TABLE `shopping` ADD COLUMN `dias_credito` INT(11) NOT NULL DEFAULT 0 AFTER `credito`");
+        }
+        if (!$this->db->field_exists('date_due', 'shopping')) {
+            $this->db->query("ALTER TABLE `shopping` ADD COLUMN `date_due` DATE NULL DEFAULT NULL AFTER `dias_credito`");
+            $idx = $this->db->query("SHOW INDEX FROM `shopping` WHERE Key_name = 'idx_shopping_date_due'");
+            if (!$idx || $idx->num_rows() == 0) {
+                $this->db->query("ALTER TABLE `shopping` ADD INDEX `idx_shopping_date_due` (`date_due`)");
+            }
+        }
+    }
+
+    /** Normaliza plazo de crédito (ventas/compras): 30, 60, 90 o 91. */
     function normalize_sale_dias_credito($dias)
     {
         $dias = (int)$dias;
@@ -8195,9 +8226,21 @@ function new_change()
         return 0;
     }
 
-    function get_sale_credit_plazo_label($dias)
+    /** Agrupa plazos legacy (15/45) al bucket de control. */
+    function bucket_credit_dias($dias)
     {
         $dias = (int)$dias;
+        if (in_array($dias, array(30, 60, 90, 91), true)) return $dias;
+        if ($dias <= 0) return 0;
+        if ($dias <= 30) return 30;
+        if ($dias <= 60) return 60;
+        if ($dias <= 90) return 90;
+        return 91;
+    }
+
+    function get_sale_credit_plazo_label($dias)
+    {
+        $dias = $this->bucket_credit_dias($dias);
         if ($dias === 30) return '1-30 días';
         if ($dias === 60) return '31-60 días';
         if ($dias === 90) return '61-90 días';
@@ -8208,6 +8251,10 @@ function new_change()
     function calculate_sale_date_due($sale_date, $dias_credito)
     {
         $dias = $this->normalize_sale_dias_credito($dias_credito);
+        if ($dias <= 0) {
+            // legacy 15/45 u otros: usar el número real para vencimiento
+            $dias = (int)$dias_credito;
+        }
         if ($dias <= 0 || empty($sale_date) || $sale_date === '0000-00-00') {
             return null;
         }
@@ -8238,6 +8285,12 @@ function new_change()
             'dias_credito' => $dias,
             'date_due' => $this->calculate_sale_date_due($sale_date, $dias)
         );
+    }
+
+    function build_shopping_credit_terms($is_credit, $shop_date = null, $dias_override = null)
+    {
+        $this->ensure_shopping_credit_days_columns();
+        return $this->build_sale_credit_terms($is_credit, $shop_date, $dias_override);
     }
 
     function delete_product($ID){
@@ -9103,16 +9156,17 @@ function new_change()
         }*/
         
         $data['provider']    = $provider_id;
+        $shop_date = !empty($data['date']) ? $data['date'] : date('Y-m-d');
         if($credito == 1){
-        $data['credito']    = 1 ;
-        $dias_credito = (int) $this->input->post('dias_credito');
-        if (!in_array($dias_credito, array(15, 30, 45), true)) {
-            $dias_credito = 0;
-        }
-        $data['dias_credito'] = $dias_credito;
+            $data['credito'] = 1;
+            $credit_terms = $this->build_shopping_credit_terms(true, $shop_date);
+            $data['dias_credito'] = $credit_terms['dias_credito'];
+            $data['date_due'] = $credit_terms['date_due'];
         }else{ 
-            $data['credito']    = 0;
-            $data['dias_credito'] = 0;
+            $data['credito'] = 0;
+            $credit_terms = $this->build_shopping_credit_terms(false);
+            $data['dias_credito'] = $credit_terms['dias_credito'];
+            $data['date_due'] = $credit_terms['date_due'];
         }
 
         $data['products']     = json_encode($products);
@@ -9860,14 +9914,17 @@ function new_change()
         if ($provider_id == "" || $provider_id == null) $provider_id = 0;
         $data['provider'] = $provider_id;
 
+        $shop_date = !empty($data['date']) ? $data['date'] : date('Y-m-d');
         if ($credito == 1) {
             $data['credito'] = 1;
-            $dias_credito = (int) $this->input->post('dias_credito');
-            if (!in_array($dias_credito, array(15, 30, 45), true)) $dias_credito = 0;
-            $data['dias_credito'] = $dias_credito;
+            $credit_terms = $this->build_shopping_credit_terms(true, $shop_date);
+            $data['dias_credito'] = $credit_terms['dias_credito'];
+            $data['date_due'] = $credit_terms['date_due'];
         } else {
             $data['credito'] = 0;
-            $data['dias_credito'] = 0;
+            $credit_terms = $this->build_shopping_credit_terms(false);
+            $data['dias_credito'] = $credit_terms['dias_credito'];
+            $data['date_due'] = $credit_terms['date_due'];
         }
 
         if ($_FILES["factura_img"]["name"] != '') {

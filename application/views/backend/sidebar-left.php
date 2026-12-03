@@ -515,13 +515,15 @@
                             </div>
                             <div class="col-sm-12" id="wrap_dias_credito_compra" style="display:none;">
                                 <div class="form-group">
-                                    <label><b>Días de crédito:</b> <span class="text-danger">*</span></label>
+                                    <label><b>Plazo de crédito:</b> <span class="text-danger">*</span></label>
                                     <select class="form-control" name="dias_credito" id="dias_credito_compra">
-                                        <option value="">Seleccionar</option>
-                                        <option value="15">15 días</option>
-                                        <option value="30">30 días</option>
-                                        <option value="45">45 días</option>
+                                        <option value="">Seleccionar plazo</option>
+                                        <option value="30">1-30 días</option>
+                                        <option value="60">31-60 días</option>
+                                        <option value="90">61-90 días</option>
+                                        <option value="91">Más de 91 días</option>
                                     </select>
+                                    <small class="text-muted">Define el vencimiento del crédito con el proveedor.</small>
                                 </div>
                             </div>
                         </div>
@@ -702,13 +704,15 @@
                             </div>
                             <div class="col-sm-12" id="wrap_dias_credito_compra" style="display:none;">
                                 <div class="form-group">
-                                    <label><b>Días de crédito:</b> <span class="text-danger">*</span></label>
+                                    <label><b>Plazo de crédito:</b> <span class="text-danger">*</span></label>
                                     <select class="form-control" name="dias_credito" id="dias_credito_compra">
-                                        <option value="">Seleccionar</option>
-                                        <option value="15">15 días</option>
-                                        <option value="30">30 días</option>
-                                        <option value="45">45 días</option>
+                                        <option value="">Seleccionar plazo</option>
+                                        <option value="30">1-30 días</option>
+                                        <option value="60">31-60 días</option>
+                                        <option value="90">61-90 días</option>
+                                        <option value="91">Más de 91 días</option>
                                     </select>
+                                    <small class="text-muted">Define el vencimiento del crédito con el proveedor.</small>
                                 </div>
                             </div>
                         </div>
