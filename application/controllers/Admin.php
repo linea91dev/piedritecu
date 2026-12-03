@@ -3626,6 +3626,7 @@ class Admin extends CI_Controller
         if($param1 == 'create')
         {
             $this->ver_permisos('crear_ventas');
+            $this->crud_model->ensure_sales_credit_days_columns();
             
             $sales = $this->db->get_where('sales', array('code'=>$param2));
         if($sales->num_rows() <= 0){
@@ -3666,6 +3667,7 @@ class Admin extends CI_Controller
         if($param1 == 'apply')
         {
             $this->ver_permisos('crear_ventas');
+            $this->crud_model->ensure_sales_credit_days_columns();
                     $sales = $this->db->get_where('sales', array('code'=>$param2));
         if($sales->num_rows() <= 0){
             $return = $this->crud_model->apply_sale($param2);

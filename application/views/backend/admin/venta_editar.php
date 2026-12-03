@@ -926,10 +926,16 @@ function sum(id, i, v)
     //action_url = value == 1 ? url2 : url;
      console.log(action_url);
      $("#sale_form").attr("action", url);
+        var formData = $("#sale_form").serialize();
+        // Asegurar plazo de crédito aunque el checkbox/select queden fuera del serialize
+        if (credito) {
+            var diasEdit = $('#dias_credito_venta_edit').val() || '';
+            formData += '&credito=1&dias_credito=' + encodeURIComponent(diasEdit);
+        }
         $.ajax({
             type: "POST",
             url: action_url,
-            data: $("#sale_form").serialize(),
+            data: formData,
             beforeSend: function() {
                 
             },

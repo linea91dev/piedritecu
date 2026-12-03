@@ -975,11 +975,20 @@ function submitform(value) {
 }
 
 
+function buildSaleFormData() {
+        var formData = $("#sale_form").serialize();
+        if (nw_credito || $('#credito_venta').is(':checked')) {
+            var dias = $('#dias_credito_venta').val() || '';
+            formData += '&credito=1&dias_credito=' + encodeURIComponent(dias);
+        }
+        return formData;
+    }
+
 function print_recibo() {
         $.ajax({
             type: "POST",
             url: '<?php echo base_url().'admin/ventas/create/'.$code.'/'.$this->session->userdata('login_user_id');?>',
-            data: $("#sale_form").serialize(),
+            data: buildSaleFormData(),
             beforeSend: function() {
                 
             },

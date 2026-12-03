@@ -3317,6 +3317,7 @@ class Crud_model extends CI_Model {
     }
 
     function create_sale($code, $user_sale = ''){
+        $this->ensure_sales_credit_days_columns();
         $branch_id = $this->session->userdata('branch_id');
         if($this->input->post('ctz')==1){
             $dataCTZ['status'] = 0;
@@ -3865,6 +3866,7 @@ class Crud_model extends CI_Model {
     }
 
     function apply_sale($code){
+        $this->ensure_sales_credit_days_columns();
         $branch_id = $this->session->userdata('branch_id');
         if($this->input->post('ctz')==1){
             $dataCTZ['status'] = 0;
@@ -4162,6 +4164,7 @@ class Crud_model extends CI_Model {
     }
     
     function apply_to_sale($code) {
+        $this->ensure_sales_credit_days_columns();
         $branch_id = $this->session->userdata('branch_id');
         $total = 0; $subtotal = 0;
         
@@ -4383,9 +4386,16 @@ class Crud_model extends CI_Model {
          if ($this->input->post('credito')!=1) {
             $data['estado'] = 2;
             $data['credito'] = 0;
+            $credit_terms = $this->build_sale_credit_terms(false);
+            $data['dias_credito'] = $credit_terms['dias_credito'];
+            $data['date_due'] = $credit_terms['date_due'];
         } else {
             $data['estado'] = 1;
             $data['credito'] = 1;
+            $sale_date = !empty($data['date']) ? $data['date'] : date('Y-m-d');
+            $credit_terms = $this->build_sale_credit_terms(true, $sale_date);
+            $data['dias_credito'] = $credit_terms['dias_credito'];
+            $data['date_due'] = $credit_terms['date_due'];
         }
         
         $data['num_products'] = $num_products + $num_productsx;
@@ -4405,6 +4415,7 @@ class Crud_model extends CI_Model {
     function edit_sale($code) 
     {
         log_message('error','aca entro');
+        $this->ensure_sales_credit_days_columns();
         $branch_id            = $this->session->userdata('branch_id');
         
         $client_id            = $this->db->get_where('sales',array('code'=>$code))->row()->client_id;
@@ -4602,6 +4613,21 @@ class Crud_model extends CI_Model {
         $data['products']     = json_encode($producto);
 
         $data['total'] = $this->input->post('ttl');
+
+        // Guardar crédito + plazo (1-30/31-60/61-90/91+)
+        if ($this->input->post('credito') != 1) {
+            $data['credito'] = 0;
+            $credit_terms = $this->build_sale_credit_terms(false);
+            $data['dias_credito'] = $credit_terms['dias_credito'];
+            $data['date_due'] = $credit_terms['date_due'];
+        } else {
+            $data['credito'] = 1;
+            $data['estado'] = 1;
+            $sale_date = !empty($data['date']) ? $data['date'] : date('Y-m-d');
+            $credit_terms = $this->build_sale_credit_terms(true, $sale_date);
+            $data['dias_credito'] = $credit_terms['dias_credito'];
+            $data['date_due'] = $credit_terms['date_due'];
+        }
 
         $this->db->where('code', $code);
         $query = $this->db->update('sales', $data);
@@ -8188,13 +8214,20 @@ function new_change()
         return date('Y-m-d', strtotime($sale_date.' +'.$dias.' days'));
     }
 
-    function build_sale_credit_terms($is_credit, $sale_date = null)
+    function build_sale_credit_terms($is_credit, $sale_date = null, $dias_override = null)
     {
         $this->ensure_sales_credit_days_columns();
         if (!$is_credit) {
             return array('dias_credito' => 0, 'date_due' => null);
         }
-        $dias = $this->normalize_sale_dias_credito($this->input->post('dias_credito'));
+        $raw_dias = ($dias_override !== null && $dias_override !== '')
+            ? $dias_override
+            : $this->input->post('dias_credito');
+        // Si el form manda el campo dos veces, PHP puede devolver array: usar el último valor válido
+        if (is_array($raw_dias)) {
+            $raw_dias = end($raw_dias);
+        }
+        $dias = $this->normalize_sale_dias_credito($raw_dias);
         if ($dias <= 0) {
             $dias = 30; // fallback seguro si llegó sin plazo
         }
