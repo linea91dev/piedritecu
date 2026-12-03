@@ -5559,6 +5559,11 @@ echo $table;
             $this->ver_permisos('creditos');
             $this->crud_model->downloadExcelCreditos();
         }
+        if ($param1 == 'estado_cuenta_credito')
+        {
+            $this->ver_permisos('creditos');
+            $this->crud_model->downloadExcelEstadoCuentaCredito($param2);
+        }
         if ($param1 == 'alertas')
         {
             $this->ver_permisos('reportes_productos');
@@ -5798,6 +5803,11 @@ echo $table;
         {
             $this->ver_permisos('reportes_creditos');
             $this->crud_model->downloadPDFCreditos();
+        }
+        if ($param1 == 'estado_cuenta_credito')
+        {
+            $this->ver_permisos('creditos');
+            $this->crud_model->downloadPDFEstadoCuentaCredito($param2);
         }
         if ($param1 == 'credito')
         {

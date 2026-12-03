@@ -75,7 +75,7 @@ foreach ($creditos_rows as $cr) {
                                     <li class="navi-header font-weight-bolder text-uppercase font-size-sm text-primary pb-2">
                                         Exportar como:</li>
                                     <li class="navi-item">
-                                        <a href="<?php echo base_url().'admin/export_excel/anulaciones';?>" class="navi-link">
+                                        <a href="<?php echo base_url().'admin/export_excel/estado_cuenta_credito/'.$client_id;?>" class="navi-link" target="_blank">
                                             <span class="navi-icon">
                                                 <i class="la la-file-excel-o"></i>
                                             </span>
@@ -83,7 +83,7 @@ foreach ($creditos_rows as $cr) {
                                         </a>
                                     </li>
                                     <li class="navi-item">
-                                        <a href="<?php echo base_url().'admin/export_pdf/anulaciones';?>" class="navi-link">
+                                        <a href="<?php echo base_url().'admin/export_pdf/estado_cuenta_credito/'.$client_id;?>" class="navi-link" target="_blank">
                                             <span class="navi-icon">
                                                 <i class="la la-file-pdf-o"></i>
                                             </span>
