@@ -717,6 +717,7 @@ class Admin extends CI_Controller
     {
         $this->admin_login();
         $this->ver_permisos('envios');
+        $this->crud_model->ensure_delivery_items_table();
    
         if($param1 == 'asignar'){
 
@@ -744,12 +745,17 @@ class Admin extends CI_Controller
     {
         $this->admin_login();
         $this->ver_permisos('envios');
+        $this->crud_model->ensure_delivery_items_table();
    
         if($param1  == 'create'){
             $this->ver_permisos('registrar_entregas');
 
-            $this->crud_model->create_delivery();
-            $this->session->set_flashdata('flash_message' , "Entrega realizada correctamente.");
+            $ok = $this->crud_model->create_delivery();
+            if ($ok === false) {
+                $this->session->set_flashdata('error_message' , "No se pudo registrar: revisa cantidades restantes, piloto y vehículo en cada viaje.");
+                redirect(base_url() . 'admin/envios/', 'refresh');
+            }
+            $this->session->set_flashdata('flash_message' , "Entrega(s) registrada(s) correctamente.");
             redirect(base_url() . 'admin/entregas/', 'refresh');
 
         }

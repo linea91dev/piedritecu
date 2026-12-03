@@ -3329,6 +3329,122 @@ class Crud_model extends CI_Model {
         return $this->db->order_by('delivery_id','DESC')->get_where('delivery', array('branch_id'=>$branch_id));
     }
 
+    function ensure_delivery_items_table()
+    {
+        static $checked = false;
+        if ($checked) return;
+        $checked = true;
+        if ($this->db->table_exists('delivery_items')) return;
+        $this->db->query("CREATE TABLE IF NOT EXISTS `delivery_items` (
+            `delivery_items_id` INT(11) NOT NULL AUTO_INCREMENT,
+            `delivery_id` INT(11) NOT NULL,
+            `delivery_code` VARCHAR(40) NOT NULL,
+            `sale_code` VARCHAR(40) NOT NULL,
+            `line_index` INT(11) NOT NULL DEFAULT 0,
+            `product_id` INT(11) NOT NULL DEFAULT 0,
+            `product_name` VARCHAR(255) NULL,
+            `amount` DECIMAL(12,2) NOT NULL DEFAULT 0,
+            `status` TINYINT(1) NOT NULL DEFAULT 1,
+            PRIMARY KEY (`delivery_items_id`),
+            KEY `idx_delivery_items_delivery` (`delivery_id`),
+            KEY `idx_delivery_items_sale` (`sale_code`),
+            KEY `idx_delivery_items_line` (`sale_code`, `line_index`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8");
+    }
+
+    /** Cantidades ya asignadas/entregadas por línea de venta (entregas activas). */
+    function get_delivered_amounts_by_sale($sale_code)
+    {
+        $this->ensure_delivery_items_table();
+        $delivered = array();
+        $sql = "SELECT di.line_index, SUM(di.amount) AS qty
+                FROM delivery_items di
+                INNER JOIN delivery d ON d.delivery_id = di.delivery_id
+                WHERE di.sale_code = ?
+                  AND di.status = 1
+                  AND d.status = 1
+                  AND d.estado IN (1,2)
+                GROUP BY di.line_index";
+        $rows = $this->db->query($sql, array($sale_code))->result_array();
+        foreach ($rows as $r) {
+            $delivered[(int)$r['line_index']] = floatval($r['qty']);
+        }
+        return $delivered;
+    }
+
+    /** Productos de la venta con vendido / entregado / restante. */
+    function get_sale_shipping_lines($sale_code)
+    {
+        $sale = $this->db->get_where('sales', array('code' => $sale_code))->row_array();
+        $lines = array();
+        if (!$sale) return $lines;
+        $products = array();
+        if (!empty($sale['products'])) {
+            $decoded = json_decode($sale['products'], true);
+            if (is_array($decoded)) $products = $decoded;
+        }
+        $delivered_map = $this->get_delivered_amounts_by_sale($sale_code);
+        foreach ($products as $i => $p) {
+            $product_id = isset($p['product']) ? (int)$p['product'] : 0;
+            $sold = isset($p['amount']) ? floatval($p['amount']) : 0;
+            $name = '';
+            if ($product_id > 0) {
+                $pr = $this->db->get_where('products', array('products_id' => $product_id))->row();
+                $name = $pr ? $pr->name : ('Producto #'.$product_id);
+            }
+            $delivered = isset($delivered_map[$i]) ? floatval($delivered_map[$i]) : 0;
+            $remaining = max(0, $sold - $delivered);
+            $lines[] = array(
+                'line_index' => (int)$i,
+                'product_id' => $product_id,
+                'product_name' => $name,
+                'sold' => $sold,
+                'delivered' => $delivered,
+                'remaining' => $remaining
+            );
+        }
+        return $lines;
+    }
+
+    function sale_shipping_remaining_total($sale_code)
+    {
+        $total = 0;
+        foreach ($this->get_sale_shipping_lines($sale_code) as $line) {
+            $total += floatval($line['remaining']);
+        }
+        return $total;
+    }
+
+    function sync_sale_shipping_status($sale_code, $address = null)
+    {
+        $remaining = $this->sale_shipping_remaining_total($sale_code);
+        $data = array();
+        if ($address !== null && $address !== '') {
+            $data['delivery'] = $address;
+        }
+        // 1 = pendiente/parcial, 2 = completamente entregado
+        $data['shipping'] = ($remaining > 0.00001) ? 1 : 2;
+        $this->db->where('code', $sale_code);
+        $this->db->update('sales', $data);
+        return $data['shipping'];
+    }
+
+    function get_delivery_items($delivery_id)
+    {
+        $this->ensure_delivery_items_table();
+        return $this->db->order_by('line_index', 'ASC')
+            ->get_where('delivery_items', array('delivery_id' => (int)$delivery_id, 'status' => 1))
+            ->result_array();
+    }
+
+    function count_sale_delivery_trips($sale_code)
+    {
+        return (int)$this->db->where(array(
+            'sale_code' => $sale_code,
+            'status' => 1
+        ))->where_in('estado', array(1, 2))->count_all_results('delivery');
+    }
+
     function create_sale($code, $user_sale = ''){
         $this->ensure_sales_credit_days_columns();
         $branch_id = $this->session->userdata('branch_id');
@@ -4886,140 +5002,213 @@ class Crud_model extends CI_Model {
 
     function create_delivery()
     {
+        $this->ensure_delivery_items_table();
         $moneda        = $this->get_info('moneda');
         $branch_id     = $this->session->userdata('branch_id');
         $datetime      = date('Y-m-d H:i:s');
-        $responsable   = $this->input->post('responsable');
-        $resp_name     = $this->crud_model->getName('admin', $responsable);
-        $transporte    = $this->input->post('transporte');
-        $estado        = $this->input->post('estado');
         $sale_code     = $this->input->post('sale_code');
-        if ($transporte == "new_interno") {
-            $dattra['name']          = $this->input->post('transport_name');
-            $dattra['license_plate'] = $this->input->post('transport_plate');
-            $dattra['responsable']   = $responsable;
-            $dattra['branch_id']     = $branch_id;
-            if ($estado == "en_ruta") {
-                $dattra['status'] = 2;
-            }
-            $this->db->insert('transport', $dattra);
-            $datser['transport_id'] = $this->db->insert_id();
-            $datser['type'] = 1;
-        } elseif($transporte == "externo"){
-            $datser['code'] = $this->input->post('delivery_code');
-
-            if($this->input->post('new_company') == 1){
-                $datcom['name'] = $this->input->post('company_name');
-                $this->db->insert('delivery_company', $datcom);
-                $datser['company_id'] = $this->db->insert_id();
-            }
-            else{
-                $datser['company_id'] = $this->input->post('list_company');
-            }
-            $datser['type'] = 2;
-        }
-        else{
-            $datser['transport_id'] = $transporte;
-            $datser['type'] = 1;
-            if ($estado == "en_ruta") {
-                $datest['status'] = 2;
-                $this->db->where('transport_id', $transporte);
-                $this->db->update('transport', $datest);
-            }
-        }
+        $estado        = $this->input->post('estado');
         $delivery_date = $this->input->post('delivery_date');
         $origin        = $this->input->post('origin');
-        $cost          = $this->input->post('cost');
-        $cost_extra    = $this->input->post('cost_extra');
-        $total         = $this->input->post('total');
         $address       = trim($this->input->post('address'));
         $notes         = trim($this->input->post('notes'));
-        if ($notes == '') {
-            $notes = 'Ninguna';
-        }
-        $code          = $this->input->post('code');
-        $detalles      = 'Servicio de entrega de productos, con un costo total de: '.$moneda.number_format($total,2,'.',',').', con costo inicial de: '.$moneda.number_format($cost,2,'.',',').', con costo extra de: '.$moneda.number_format($cost_extra,2,'.',',').', y con anotación: '.$notes;
+        if ($notes == '') $notes = 'Ninguna';
+        $shipping_date = $this->input->post('shipping_date');
 
-        $datser['date']           = $delivery_date;
-        $datser['payment_method'] = $origin;
-        if ($origin != 0) {
-            $datser['account_bank_id'] = $this->input->post('account_bank');
-        }
-        else{
-            $datser['account_bank_id'] = $this->db->get_where('account_bank', array('bank_id'=>0, 'branch_id'=>$branch_id, 'status'=> 1))->row()->account_bank_id;
-        }
-        $datser['price']          = $total;
-        $datser['place_service']  = $address;
-        $datser['responsable']    = $responsable;
-        $datser['details']        = $detalles;
-        $this->db->insert('service_transport', $datser);
-        $data['service_transport'] = $this->db->insert_id();
-
-        $datexp['date']          = $delivery_date;
-        $datexp['week']          = date('W', strtotime($delivery_date));
-        $datexp['month']         = date('m', strtotime($delivery_date));
-        $datexp['year']          = date('Y', strtotime($delivery_date));
-        $datexp['amount']        = $total;
-        $datexp['responsable']   = $responsable;
-        $datexp['provider']      = "Entrega de productos";
-        if ($origin == 0) {
-            $datexp['origin']    = $origin;
-        }
-        else{
-            $datexp['origin']    = $this->input->post('account_bank');
-        }
-        if ($origin == 0) {
-            $cuenta = $this->db->get_where('account_bank', array('bank_id' => $origin,'branch_id' => $branch_id,'status'=> 1))->row_array();
-        }
-        else {
-            $cuenta = $this->db->get_where('account_bank', array('account_bank_id' => $this->input->post('account_bank')))->row_array();
-        }
-        $datexp['saldo_inicial']    = $cuenta['current_balance'];
-        $saldo = $cuenta['current_balance'] - $total;
-        $datexp['nuevo_saldo']      = $saldo;
-        $dataacc['current_balance'] = $saldo;
-
-        $this->db->where('account_bank_id', $cuenta['account_bank_id']);
-        $this->db->update('account_bank', $dataacc);
-
-        $datexp['details']         = $detalles;
-        $datexp['datetime']        = $datetime;
-        $datexp['admin_id']        = $this->session->userdata('login_user_id');
-        $datexp['branch_id']       = $branch_id;
-        $datexp['reference_id']    = $code;
-        $datexp['table_reference'] = 'delivery';
-        $datexp['status']          = 1;
-        $this->db->insert('expense', $datexp);
-
-        if ($estado == "en_ruta") {
-            $data['estado'] = 1;
-        }
-        elseif ($estado == "entregado") {
-            $data['estado'] = 2;
+        // Viajes: nuevo formato trips[] o un solo viaje legacy
+        $trips = $this->input->post('trips');
+        if (!is_array($trips) || empty($trips)) {
+            $trips = array(array(
+                'responsable' => $this->input->post('responsable'),
+                'transporte' => $this->input->post('transporte'),
+                'transport_name' => $this->input->post('transport_name'),
+                'transport_plate' => $this->input->post('transport_plate'),
+                'delivery_code' => $this->input->post('delivery_code'),
+                'new_company' => $this->input->post('new_company'),
+                'company_name' => $this->input->post('company_name'),
+                'list_company' => $this->input->post('list_company'),
+                'cost' => $this->input->post('cost'),
+                'cost_extra' => $this->input->post('cost_extra'),
+                'total' => $this->input->post('total'),
+                'code' => $this->input->post('code'),
+                'qty' => $this->input->post('qty')
+            ));
         }
 
-        $data['code']           = $code;
-        $data['sale_code']      = $sale_code;
-        $data['responsable_id'] = $responsable;
-        $data['branch_id']      = $branch_id;
-        $data['fecha_asignada'] = date("Y-m-d", strtotime($this->input->post('shipping_date')));
-        $data['fecha_entrega']  = $delivery_date;
-        $data['cost']           = $cost;
-        $data['cost_extra']     = $cost_extra;
-        $data['total']          = $this->input->post('total');
-        $data['address']        = $address;
-        $data['notes']          = $notes;
-        $data['status']         = 1;
-        $this->db->insert('delivery', $data);
+        $lines = $this->get_sale_shipping_lines($sale_code);
+        $remaining_map = array();
+        foreach ($lines as $ln) {
+            $remaining_map[(int)$ln['line_index']] = floatval($ln['remaining']);
+        }
 
-        $datsale['shipping'] = 2;
-        $datsale['delivery'] = $address;
-        $this->db->where('code', $sale_code);
-        $this->db->update('sales', $datsale);
-        
-        $message = 'Ha registrado una entrega con código: '.$code;
-        $this->insert_binnacle($message);
-        $this->insert_notification($message, base64_encode('admin/detalles_entrega/'.$code), 'ver_envios', 'Entregas');
+        // Validar y normalizar cantidades por viaje
+        $normalized = array();
+        foreach ($trips as $t) {
+            $qty_map = isset($t['qty']) && is_array($t['qty']) ? $t['qty'] : array();
+            $items = array();
+            $has_qty = false;
+            foreach ($qty_map as $line_index => $qty) {
+                $qty = floatval($qty);
+                if ($qty <= 0) continue;
+                $line_index = (int)$line_index;
+                if (!isset($remaining_map[$line_index])) continue;
+                if ($qty > $remaining_map[$line_index] + 0.00001) {
+                    return false; // excede restante
+                }
+                $remaining_map[$line_index] -= $qty;
+                $has_qty = true;
+                $prod_name = '';
+                $prod_id = 0;
+                foreach ($lines as $ln) {
+                    if ((int)$ln['line_index'] === $line_index) {
+                        $prod_name = $ln['product_name'];
+                        $prod_id = $ln['product_id'];
+                        break;
+                    }
+                }
+                $items[] = array(
+                    'line_index' => $line_index,
+                    'product_id' => $prod_id,
+                    'product_name' => $prod_name,
+                    'amount' => $qty
+                );
+            }
+            if (!$has_qty) continue; // viaje vacío, omitir
+            if (empty($t['responsable']) || empty($t['transporte'])) {
+                return false;
+            }
+            $t['items'] = $items;
+            $normalized[] = $t;
+        }
+        if (empty($normalized)) {
+            return false;
+        }
+
+        $created_codes = array();
+        foreach ($normalized as $trip) {
+            $responsable = $trip['responsable'];
+            $transporte  = $trip['transporte'];
+            $cost        = isset($trip['cost']) ? floatval($trip['cost']) : 0;
+            $cost_extra  = isset($trip['cost_extra']) ? floatval($trip['cost_extra']) : 0;
+            $total       = isset($trip['total']) ? floatval($trip['total']) : ($cost + $cost_extra);
+            if ($total <= 0) $total = $cost + $cost_extra;
+            $code        = !empty($trip['code']) ? $trip['code'] : $this->getCodeEntrega();
+
+            $datser = array();
+            if ($transporte == "new_interno") {
+                $dattra = array();
+                $dattra['name']          = isset($trip['transport_name']) ? $trip['transport_name'] : '';
+                $dattra['license_plate'] = isset($trip['transport_plate']) ? $trip['transport_plate'] : '';
+                $dattra['responsable']   = $responsable;
+                $dattra['branch_id']     = $branch_id;
+                if ($estado == "en_ruta") $dattra['status'] = 2;
+                else $dattra['status'] = 1;
+                $this->db->insert('transport', $dattra);
+                $datser['transport_id'] = $this->db->insert_id();
+                $datser['type'] = 1;
+            } elseif ($transporte == "externo") {
+                $datser['code'] = isset($trip['delivery_code']) ? $trip['delivery_code'] : '';
+                if (!empty($trip['new_company']) && (int)$trip['new_company'] === 1) {
+                    $datcom = array('name' => isset($trip['company_name']) ? $trip['company_name'] : '');
+                    $this->db->insert('delivery_company', $datcom);
+                    $datser['company_id'] = $this->db->insert_id();
+                } else {
+                    $datser['company_id'] = isset($trip['list_company']) ? $trip['list_company'] : null;
+                }
+                $datser['type'] = 2;
+            } else {
+                $datser['transport_id'] = $transporte;
+                $datser['type'] = 1;
+                if ($estado == "en_ruta") {
+                    $this->db->where('transport_id', $transporte)->update('transport', array('status' => 2));
+                }
+            }
+
+            $detalles = 'Servicio de entrega parcial de productos (venta '.$sale_code.'), costo total: '.$moneda.number_format($total,2,'.',',').', costo inicial: '.$moneda.number_format($cost,2,'.',',').', extra: '.$moneda.number_format($cost_extra,2,'.',',').'. Nota: '.$notes;
+
+            $datser['date']           = $delivery_date;
+            $datser['payment_method'] = $origin;
+            if ($origin != 0) {
+                $datser['account_bank_id'] = $this->input->post('account_bank');
+            } else {
+                $datser['account_bank_id'] = $this->db->get_where('account_bank', array('bank_id'=>0, 'branch_id'=>$branch_id, 'status'=> 1))->row()->account_bank_id;
+            }
+            $datser['price']         = $total;
+            $datser['place_service'] = $address;
+            $datser['responsable']   = $responsable;
+            $datser['details']       = $detalles;
+            $this->db->insert('service_transport', $datser);
+            $service_id = $this->db->insert_id();
+
+            if ($total > 0) {
+                $datexp = array();
+                $datexp['date']          = $delivery_date;
+                $datexp['week']          = date('W', strtotime($delivery_date));
+                $datexp['month']         = date('m', strtotime($delivery_date));
+                $datexp['year']          = date('Y', strtotime($delivery_date));
+                $datexp['amount']        = $total;
+                $datexp['responsable']   = $responsable;
+                $datexp['provider']      = "Entrega de productos";
+                if ($origin == 0) {
+                    $datexp['origin'] = $origin;
+                    $cuenta = $this->db->get_where('account_bank', array('bank_id' => 0,'branch_id' => $branch_id,'status'=> 1))->row_array();
+                } else {
+                    $datexp['origin'] = $this->input->post('account_bank');
+                    $cuenta = $this->db->get_where('account_bank', array('account_bank_id' => $this->input->post('account_bank')))->row_array();
+                }
+                $datexp['saldo_inicial'] = $cuenta['current_balance'];
+                $saldo = $cuenta['current_balance'] - $total;
+                $datexp['nuevo_saldo'] = $saldo;
+                $this->db->where('account_bank_id', $cuenta['account_bank_id'])->update('account_bank', array('current_balance' => $saldo));
+                $datexp['details']         = $detalles;
+                $datexp['datetime']        = $datetime;
+                $datexp['admin_id']        = $this->session->userdata('login_user_id');
+                $datexp['branch_id']       = $branch_id;
+                $datexp['reference_id']    = $code;
+                $datexp['table_reference'] = 'delivery';
+                $datexp['status']          = 1;
+                $this->db->insert('expense', $datexp);
+            }
+
+            $data = array();
+            $data['estado'] = ($estado == "entregado") ? 2 : 1;
+            $data['service_transport'] = $service_id;
+            $data['code']           = $code;
+            $data['sale_code']      = $sale_code;
+            $data['responsable_id'] = $responsable;
+            $data['branch_id']      = $branch_id;
+            $data['fecha_asignada'] = $shipping_date ? date("Y-m-d", strtotime($shipping_date)) : date('Y-m-d');
+            $data['fecha_entrega']  = $delivery_date;
+            $data['cost']           = $cost;
+            $data['cost_extra']     = $cost_extra;
+            $data['total']          = $total;
+            $data['address']        = $address;
+            $data['notes']          = $notes;
+            $data['status']         = 1;
+            $this->db->insert('delivery', $data);
+            $delivery_id = $this->db->insert_id();
+
+            foreach ($trip['items'] as $it) {
+                $this->db->insert('delivery_items', array(
+                    'delivery_id' => $delivery_id,
+                    'delivery_code' => $code,
+                    'sale_code' => $sale_code,
+                    'line_index' => $it['line_index'],
+                    'product_id' => $it['product_id'],
+                    'product_name' => $it['product_name'],
+                    'amount' => $it['amount'],
+                    'status' => 1
+                ));
+            }
+
+            $created_codes[] = $code;
+            $message = 'Ha registrado una entrega parcial con código: '.$code.' (venta '.$sale_code.')';
+            $this->insert_binnacle($message);
+            $this->insert_notification($message, base64_encode('admin/detalles_entrega/'.$code), 'ver_envios', 'Entregas');
+        }
+
+        $this->sync_sale_shipping_status($sale_code, $address);
+        return !empty($created_codes);
     }
 
     function update_delivery($code)
@@ -5109,9 +5298,12 @@ class Crud_model extends CI_Model {
         $this->db->where('table_reference', 'delivery');
         $this->db->update('expense', $datexp);
 
-        $datsal['shipping'] = 0;
-        $this->db->where('code', $delivery['sale_code']);
-        $this->db->update('sales', $datsal);
+        // Soft-delete de líneas del viaje
+        $this->ensure_delivery_items_table();
+        $this->db->where('delivery_id', $delivery['delivery_id'])->update('delivery_items', array('status' => 0));
+
+        // Recalcular estado de envío de la venta (parcial / completo / pendiente)
+        $this->sync_sale_shipping_status($delivery['sale_code']);
 
         $servicio = $this->db->get_where('service_transport', array('service_transport_id'=>$delivery['service_transport']))->row_array();
 

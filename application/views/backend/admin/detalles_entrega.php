@@ -168,6 +168,33 @@
                                 <?php echo $delivery->notes;?>
                             </div>
                         </div>
+                        <?php
+                            $this->crud_model->ensure_delivery_items_table();
+                            $items = $this->crud_model->get_delivery_items($delivery->delivery_id);
+                            if (!empty($items)):
+                        ?>
+                        <div class="col-sm-12">
+                            <h5 class="mt-4">Productos de este viaje</h5>
+                            <div class="table-responsive">
+                                <table class="table table-bordered table-sm">
+                                    <thead>
+                                        <tr>
+                                            <th>Producto</th>
+                                            <th class="text-center">Cantidad</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                    <?php foreach ($items as $it): ?>
+                                        <tr>
+                                            <td><?php echo htmlspecialchars($it['product_name'] ? $it['product_name'] : ('Producto #'.$it['product_id']));?></td>
+                                            <td class="text-center"><b><?php echo rtrim(rtrim(number_format($it['amount'],2,'.',''),'0'),'.');?></b></td>
+                                        </tr>
+                                    <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                        <?php endif; ?>
                         <hr>
                         <div>
                             <a href="<?php echo  base_url().'admin/entregas/' ;?>" class="btn btn-light-primary font-weight-bolder">

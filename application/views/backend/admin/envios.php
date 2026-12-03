@@ -114,13 +114,23 @@
                                     <th>Fecha para envio</th>
                                     <th>Cliente</th>
                                     <th>Vendedor</th>
+                                    <th>Avance entrega</th>
                                     <th>Costo de envío</th>
                                     <th>Total</th>
                                     <th>Acciones</th>
                                 </tr>
                             </thead>
                             <tbody id='table'>
-                                <?php $n=1; foreach($data->result_array() as $row): ?>
+                                <?php $n=1; foreach($data->result_array() as $row):
+                                    $ship_lines = $this->crud_model->get_sale_shipping_lines($row['code']);
+                                    $sold_qty = 0; $sent_qty = 0;
+                                    foreach ($ship_lines as $sl) {
+                                        $sold_qty += floatval($sl['sold']);
+                                        $sent_qty += floatval($sl['delivered']);
+                                    }
+                                    $trips_n = $this->crud_model->count_sale_delivery_trips($row['code']);
+                                    $pct = ($sold_qty > 0) ? round(($sent_qty / $sold_qty) * 100) : 0;
+                                ?>
                                 <tr>
                                     <td> <?php echo $n++; ?> </td>
                                     <td> <?php echo $row['code']; ?> </td>
@@ -148,6 +158,14 @@
                                     </td>
                                     <td>
                                         <?php echo $this->crud_model->getName('admin', $row['responsable']);?>
+                                    </td>
+                                    <td>
+                                        <?php if ($trips_n > 0): ?>
+                                        <span class="label label-light-warning label-inline font-weight-bold" style="color:#000 !important;">Parcial <?php echo $pct;?>%</span>
+                                        <br><small><?php echo (int)$trips_n;?> viaje(s) · <?php echo rtrim(rtrim(number_format($sent_qty,2,'.',''),'0'),'.');?>/<?php echo rtrim(rtrim(number_format($sold_qty,2,'.',''),'0'),'.');?></small>
+                                        <?php else: ?>
+                                        <span class="label label-light-primary label-inline font-weight-bold" style="color:#000 !important;">Pendiente</span>
+                                        <?php endif; ?>
                                     </td>
                                     <td><?php echo $moneda.number_format($row['shipping_cost'],2,'.',',');?>
                                     </td>
