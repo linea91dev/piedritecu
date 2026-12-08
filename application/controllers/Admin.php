@@ -10756,34 +10756,59 @@ if($currentTime <= json_decode($payload)->exp){
             
             function import_products_old()
             {
-                // Excel: REPORTE DE INVENTARIO PRELIMINAR AL 12.07.xlsx
-                // Columnas: ESTABLECIMIENTO | BODEGA | CATEGORIA | GRUPO | MARCA | CODIGO | C.BARRA | PRODUCTO | CANTIDAD | COSTO | TOTAL COSTO | PRECIO | TOTAL PRECIO | RENTABILIDAD | KARDEX
-                // Se usan: código, nombre, marca, categoría, cantidad, costo y precio. Se ignoran totales/rentabilidad/kardex.
+                // Excel: Inventario Actual para sistema nuevo 3.12.26.xlsx
+                // A CORPORACION | B ESTABLECIMIENTO | C BODEGA | D CATEGORIA | E MARCA | F CODIGO | G NOMBRE |
+                // H CANTIDAD | I MINIMO | J CODIGO_DE_BARRA | K PRECIO_DE_COSTO | L PRECIO_DE_VENTA |
+                // ... | R PRECIO_VIP (ferretero) | S PRECIO_DE_MAYOREO | T UNIDAD_DE_MEDIDA
+                $this->admin_login();
                 $this->load->library('PHPExcel');
-                $path = FCPATH.'inventario_preliminar_12_07.xlsx';
+                $this->crud_model->ensure_product_code_alt_column();
+                if ($this->db->table_exists('products') && !$this->db->field_exists('precio_ferretero', 'products')) {
+                    $this->db->query("ALTER TABLE `products` ADD COLUMN `precio_ferretero` DECIMAL(12,4) NOT NULL DEFAULT 0 AFTER `precio_mayorista`");
+                }
+
+                $path = FCPATH.'inventario_actual_3_12_26.xlsx';
                 if (!file_exists($path)) {
-                    echo 'No se encontro el archivo: inventario_preliminar_12_07.xlsx en la raiz del proyecto.';
+                    echo 'No se encontro el archivo: inventario_actual_3_12_26.xlsx en la raiz del proyecto.';
                     return;
                 }
+
+                $num = function ($raw) {
+                    if ($raw === null || $raw === '') return 0.0;
+                    if (is_numeric($raw)) return floatval($raw);
+                    $s = str_replace(array(',', ' '), array('', ''), (string)$raw);
+                    return is_numeric($s) ? floatval($s) : 0.0;
+                };
+                $map_presentation = function ($u) {
+                    $u = strtoupper(trim((string)$u));
+                    if ($u === '' || $u === 'UNI' || $u === 'UNIDAD' || $u === 'U') return 'Unidad';
+                    if ($u === 'CAJA' || $u === 'CJ') return 'Caja';
+                    return 'Unidad';
+                };
 
                 $object = PHPExcel_IOFactory::load($path);
                 $cont = 0;
                 $updated = 0;
                 $created = 0;
                 $skipped = 0;
+                $branch_mark = 1;
 
                 foreach ($object->getWorksheetIterator() as $worksheet) {
                     $highestRow = $worksheet->getHighestRow();
                     for ($row = 2; $row <= $highestRow; $row++) {
-                        $categoria_name = trim((string) $worksheet->getCellByColumnAndRow(2, $row)->getValue());
-                        $marca_name     = trim((string) $worksheet->getCellByColumnAndRow(4, $row)->getValue());
-                        $code           = trim((string) $worksheet->getCellByColumnAndRow(5, $row)->getValue());
-                        $name           = trim((string) $worksheet->getCellByColumnAndRow(7, $row)->getValue());
-                        $amount_raw     = $worksheet->getCellByColumnAndRow(8, $row)->getValue(); // CANTIDAD
-                        $costo_raw      = $worksheet->getCellByColumnAndRow(9, $row)->getValue(); // COSTO (no TOTAL COSTO)
-                        $precio_raw     = $worksheet->getCellByColumnAndRow(11, $row)->getValue(); // PRECIO (no TOTAL PRECIO)
+                        $categoria_name = trim((string) $worksheet->getCellByColumnAndRow(3, $row)->getValue()); // D CATEGORIA
+                        $marca_name     = trim((string) $worksheet->getCellByColumnAndRow(4, $row)->getValue()); // E MARCA
+                        $code           = trim((string) $worksheet->getCellByColumnAndRow(5, $row)->getValue()); // F CODIGO
+                        $name           = trim((string) $worksheet->getCellByColumnAndRow(6, $row)->getValue()); // G NOMBRE
+                        $amount_raw     = $worksheet->getCellByColumnAndRow(7, $row)->getValue(); // H CANTIDAD
+                        $minimo_raw     = $worksheet->getCellByColumnAndRow(8, $row)->getValue(); // I MINIMO
+                        $barcode_raw    = $worksheet->getCellByColumnAndRow(9, $row)->getValue(); // J CODIGO_DE_BARRA
+                        $costo_raw      = $worksheet->getCellByColumnAndRow(10, $row)->getValue(); // K PRECIO_DE_COSTO
+                        $precio_raw     = $worksheet->getCellByColumnAndRow(11, $row)->getValue(); // L PRECIO_DE_VENTA
+                        $vip_raw        = $worksheet->getCellByColumnAndRow(17, $row)->getValue(); // R PRECIO_VIP -> ferretero
+                        $may_raw        = $worksheet->getCellByColumnAndRow(18, $row)->getValue(); // S PRECIO_DE_MAYOREO
+                        $unidad_raw     = $worksheet->getCellByColumnAndRow(19, $row)->getValue(); // T UNIDAD_DE_MEDIDA
 
-                        // Ignorar filas vacías o de totales
                         if ($code === '' || $name === '') {
                             $skipped++;
                             continue;
@@ -10793,21 +10818,31 @@ if($currentTime <= json_decode($payload)->exp){
                             continue;
                         }
 
-                        $amount = is_numeric($amount_raw) ? floatval($amount_raw) : floatval(str_replace(',', '', (string) $amount_raw));
-                        $costo  = is_numeric($costo_raw) ? floatval($costo_raw) : floatval(str_replace(',', '', (string) $costo_raw));
-                        $precio = is_numeric($precio_raw) ? floatval($precio_raw) : floatval(str_replace(',', '', (string) $precio_raw));
+                        $amount = $num($amount_raw);
+                        $minimo = $num($minimo_raw);
+                        $costo  = $num($costo_raw);
+                        $precio = $num($precio_raw);
+                        $vip    = $num($vip_raw);     // ferretero
+                        $may    = $num($may_raw);     // mayorista
+                        $code_alt = trim((string)$barcode_raw);
+                        if ($code_alt === '0') $code_alt = '';
+                        $presentation = $map_presentation($unidad_raw);
+
                         if ($amount < 0) $amount = 0;
+                        if ($minimo < 0) $minimo = 0;
                         if ($costo < 0) $costo = 0;
                         if ($precio < 0) $precio = 0;
+                        if ($vip < 0) $vip = 0;
+                        if ($may < 0) $may = 0;
 
                         // Marca
                         $id_mark = 1;
-                        if ($marca_name !== '') {
+                        if ($marca_name !== '' && strtoupper($marca_name) !== '---') {
                             $exist_marca = $this->db->where('name', $marca_name)->get('mark');
                             if ($exist_marca->num_rows() == 0) {
                                 $this->db->insert('mark', array(
                                     'name' => $marca_name,
-                                    'branch_id' => 1,
+                                    'branch_id' => $branch_mark,
                                     'status' => 1
                                 ));
                                 $id_mark = $this->db->insert_id();
@@ -10823,7 +10858,7 @@ if($currentTime <= json_decode($payload)->exp){
                             if ($exist_cat->num_rows() == 0) {
                                 $this->db->insert('categories', array(
                                     'name' => $categoria_name,
-                                    'branch_id' => 1,
+                                    'branch_id' => $branch_mark,
                                     'status' => 1
                                 ));
                                 $id_category = $this->db->insert_id();
@@ -10835,38 +10870,34 @@ if($currentTime <= json_decode($payload)->exp){
                         $exist = $this->db->where('code', $code)->get('products');
                         $cont++;
 
+                        $payload = array(
+                            'name' => $name,
+                            'category' => $id_category,
+                            'mark' => $id_mark,
+                            'code_alt' => $code_alt,
+                            'alert' => (int)round($minimo),
+                            'cost' => round($costo, 4),
+                            'price' => round($precio, 4),
+                            'precio_mayorista' => round($may, 4),
+                            'precio_ferretero' => round($vip, 4),
+                            'presentation' => $presentation,
+                            'stock_bodega' => $amount,
+                            'status' => 1
+                        );
+
                         if ($exist->num_rows() > 0) {
                             $products_id = $exist->row()->products_id;
-                            $data_upd = array(
-                                'name' => $name,
-                                'category' => $id_category,
-                                'mark' => $id_mark,
-                                'cost' => round($costo, 4),
-                                'price' => round($precio, 4),
-                                'stock_bodega' => $amount,
-                                'status' => 1
-                            );
                             $this->db->where('products_id', $products_id);
-                            $this->db->update('products', $data_upd);
+                            $this->db->update('products', $payload);
                             $updated++;
-                            echo $cont.'. Actualizado '.$code.' | '.$name.' | cant='.$amount.' | costo='.round($costo,4).' | precio='.round($precio,4).'<br>';
+                            echo $cont.'. Actualizado '.$code.' | '.$name.' | cant='.$amount.' | min='.$minimo.' | barra='.$code_alt.' | costo='.round($costo,4).' | venta='.round($precio,4).' | may='.round($may,4).' | vip/ferr='.round($vip,4).'<br>';
                         } else {
-                            $data = array(
-                                'code' => $code,
-                                'name' => $name,
-                                'category' => $id_category,
-                                'provider' => 1,
-                                'mark' => $id_mark,
-                                'stock_inventory' => 0,
-                                'stock_bodega' => $amount,
-                                'cost' => round($costo, 4),
-                                'price' => round($precio, 4),
-                                'precio_mayorista' => 0,
-                                'farma' => 0,
-                                'presentation' => 'Unidad',
-                                'status' => 1,
-                                'branch_id' => 0
-                            );
+                            $data = $payload;
+                            $data['code'] = $code;
+                            $data['provider'] = 1;
+                            $data['stock_inventory'] = 0;
+                            $data['farma'] = 0;
+                            $data['branch_id'] = 0;
                             $this->db->insert('products', $data);
                             $products_id = $this->db->insert_id();
 
@@ -10882,15 +10913,16 @@ if($currentTime <= json_decode($payload)->exp){
                                     'cost' => round($costo, 4),
                                     'status' => 1,
                                     'estado' => 1,
-                                    'description' => 'Inicial',
+                                    'description' => 'Inicial inventario 3.12.26',
                                     'date' => date('Y-m-d')
                                 );
                                 $this->db->insert('product_details', $data2);
                             }
                             $created++;
-                            echo $cont.'. Nuevo '.$code.' | '.$name.' | cant='.$amount.' | costo='.round($costo,4).' | precio='.round($precio,4).'<br>';
+                            echo $cont.'. Nuevo '.$code.' | '.$name.' | cant='.$amount.' | min='.$minimo.' | barra='.$code_alt.' | costo='.round($costo,4).' | venta='.round($precio,4).' | may='.round($may,4).' | vip/ferr='.round($vip,4).'<br>';
                         }
                     }
+                    break; // solo primera hoja
                 }
 
                 echo '<hr>Listo. Nuevos: '.$created.' | Actualizados: '.$updated.' | Omitidos: '.$skipped.' | Procesados: '.$cont;
