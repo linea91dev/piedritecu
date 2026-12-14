@@ -3214,6 +3214,7 @@ class Admin extends CI_Controller
     function inventario()
     {
         $this->admin_login();
+        $this->crud_model->ensure_product_code_alt_column();
         
         if ($this->session->userdata('login_user_type') == 2 && $this->session->userdata('login_user_id') != '45') {
             redirect(base_url(), 'refresh');
@@ -6533,10 +6534,10 @@ echo $table;
     $branch_id = $this->session->userdata('branch_id');
 
     if($name != '' && $provider >= 0)
-    $data = $this->db->query("SELECT * FROM `products` WHERE destiny = '2' AND status ='1' AND branch_id = '$branch_id' AND provider = '$provider' AND (name like '%$name%' OR code like '%$name%') ");
+    $data = $this->db->query("SELECT * FROM `products` WHERE destiny = '2' AND status ='1' AND branch_id = '$branch_id' AND provider = '$provider' AND (name like '%$name%' OR code like '%$name%' OR IFNULL(code_alt,'') like '%$name%') ");
 
     if($name !='' && $provider =='')
-    $data = $this->db->query("SELECT * FROM `products` WHERE destiny = '2' AND status ='1' AND branch_id = '$branch_id' AND (name like '%$name%' OR code like '%$name%') ");
+    $data = $this->db->query("SELECT * FROM `products` WHERE destiny = '2' AND status ='1' AND branch_id = '$branch_id' AND (name like '%$name%' OR code like '%$name%' OR IFNULL(code_alt,'') like '%$name%') ");
 
     if($name =='' && $provider >=0)
     $data = $this->db->query("SELECT * FROM `products` WHERE destiny = '2' AND status ='1' AND branch_id = '$branch_id' AND provider = '$provider'");
@@ -6604,10 +6605,10 @@ echo $table;
     $branch_id = $this->session->userdata('branch_id');
 
     if($name != '' && $provider >= 0)
-    $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND branch_id = '$branch_id' AND provider = '$provider' AND (name like '%$name%' OR code like '%$name%') ");
+    $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND branch_id = '$branch_id' AND provider = '$provider' AND (name like '%$name%' OR code like '%$name%' OR IFNULL(code_alt,'') like '%$name%') ");
 
     if($name !='' && $provider =='')
-    $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND branch_id = '$branch_id' AND (name like '%$name%' OR code like '%$name%') ");
+    $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND branch_id = '$branch_id' AND (name like '%$name%' OR code like '%$name%' OR IFNULL(code_alt,'') like '%$name%') ");
 
     if($name =='' && $provider >=0)
     $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND branch_id = '$branch_id' AND provider = '$provider'");
@@ -6834,12 +6835,12 @@ echo $table;
         $branch_id = $this->session->userdata('branch_id');
     
         if($name != ''){
-        $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND (name like '%$name%' OR code like '%$name%') ");
+        $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND (name like '%$name%' OR code like '%$name%' OR IFNULL(code_alt,'') like '%$name%') ORDER BY CASE WHEN code = ".$this->db->escape($name)." OR code_alt = ".$this->db->escape($name)." THEN 0 ELSE 1 END, name ASC");
     
         if($data->num_rows()>0){
             $stock = $this->crud_model->get_stock($data->row()->products_id, $branch_id)+$this->crud_model->get_stock($data->row()->products_id, 0);
             
-                if($name === $data->row()->code){
+                if($name === $data->row()->code || (!empty($data->row()->code_alt) && $name === $data->row()->code_alt)){
                     $scan.= $data->row()->products_id;
                 }else{
                     $scan.= '0';
@@ -6872,7 +6873,7 @@ echo $table;
                                 </div>
                                 <div class="ml-4">
                                     <div class="text-dark-75 font-weight-normal font-size-lg mb-0">
-                                        '.$row['name'].' - '.$row['code'].'- <b class="text-danger">['.$this->db->get_where('mark', array('mark_id'=>$row['mark']))->row()->name.']</b>
+                                        '.$row['name'].' - '.$row['code'].(!empty($row['code_alt']) ? ' / '.$row['code_alt'] : '').'- <b class="text-danger">['.$this->db->get_where('mark', array('mark_id'=>$row['mark']))->row()->name.']</b>
                                     </div>';
                         if ($desde > 0) {
                             $table .= '<a href="javascript:void(0);" class="text-muted font-weight-bold text-hover-primary">'.$branch_name.':
@@ -6906,10 +6907,10 @@ echo $table;
         $branch_id = $this->session->userdata('branch_id');
     
         if($name != '') {
-            $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND  ((name like '%$name%' OR code like '%$name%')) ORDER BY name ASC");
+            $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND  ((name like '%$name%' OR code like '%$name%' OR IFNULL(code_alt,'') like '%$name%')) ORDER BY CASE WHEN code = ".$this->db->escape($name)." OR code_alt = ".$this->db->escape($name)." THEN 0 ELSE 1 END, name ASC");
     
             if($data->num_rows()>0) {
-                if($name === $data->row()->code) {
+                if($name === $data->row()->code || (!empty($data->row()->code_alt) && $name === $data->row()->code_alt)) {
                     $scan.= $data->row()->products_id;
                 } else {
                     $scan.= '0';
@@ -6949,7 +6950,7 @@ echo $table;
                                     </div>
                                     <div class="ml-4">
                                         <div class="text-dark-75 font-weight-normal font-size-lg mb-0">
-                                            '.$row['name'].' - '.$row['code'].' - <b class="text-danger">Q.'.$this->crud_model->last_price_buy($row['products_id'], 0).' - <b class="text-primary">Q.'.$this->crud_model->last_price_buy_farma($row['products_id']).' - <b class="text-success">Q.'.$this->crud_model->last_price_buy_my($row['products_id']).'</b>
+                                            '.$row['name'].' - '.$row['code'].(!empty($row['code_alt']) ? ' / '.$row['code_alt'] : '').' - <b class="text-danger">Q.'.$this->crud_model->last_price_buy($row['products_id'], 0).' - <b class="text-primary">Q.'.$this->crud_model->last_price_buy_farma($row['products_id']).' - <b class="text-success">Q.'.$this->crud_model->last_price_buy_my($row['products_id']).'</b>
                                         </div>
                                         <a href="javascript:void(0);" class="text-muted font-weight-bold text-hover-primary">Tienda:
                                             <span class="label label-lg font-weight-bold  label-light-info label-inline">'.$stock_inventory.'</span></a>
@@ -6986,10 +6987,10 @@ echo $table;
         }
     
         if($name != ''){
-        $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND ((name like '%$name%' OR code like '%$name%')) ORDER BY name ASC");
+        $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND ((name like '%$name%' OR code like '%$name%' OR IFNULL(code_alt,'') like '%$name%')) ORDER BY CASE WHEN code = ".$this->db->escape($name)." OR code_alt = ".$this->db->escape($name)." THEN 0 ELSE 1 END, name ASC");
     
         if($data->num_rows()>0){
-            if($name === $data->row()->code){
+            if($name === $data->row()->code || (!empty($data->row()->code_alt) && $name === $data->row()->code_alt)){
                 $scan.= $data->row()->products_id;
             }else{
                 $scan.= '0';
@@ -7039,7 +7040,7 @@ echo $table;
                                 </div>
                                 <div class="ml-4">
                                     <div class="text-dark-75 font-weight-normal font-size-lg mb-0">
-                                        '.$row['name'].' - '.$row['code'].' - <b>Q.'.number_format((float) $precio_mostrar, 2, '.', ',').'</b>
+                                        '.$row['name'].' - '.$row['code'].(!empty($row['code_alt']) ? ' / '.$row['code_alt'] : '').' - <b>Q.'.number_format((float) $precio_mostrar, 2, '.', ',').'</b>
                                     </div>
                                    
                                     <a href="javascript:void(0);" class="text-muted font-weight-bold text-hover-primary">Tienda:
@@ -7075,10 +7076,10 @@ echo $table;
         $branch_id = $this->session->userdata('branch_id');
     
         if($name != ''){
-        $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND (name like '%$name%' OR code like '%$name%') ORDER BY name ASC");
+        $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND (name like '%$name%' OR code like '%$name%' OR IFNULL(code_alt,'') like '%$name%') ORDER BY CASE WHEN code = ".$this->db->escape($name)." OR code_alt = ".$this->db->escape($name)." THEN 0 ELSE 1 END, name ASC");
     
         if($data->num_rows()>0){
-            if($name === $data->row()->code){
+            if($name === $data->row()->code || (!empty($data->row()->code_alt) && $name === $data->row()->code_alt)){
                 $scan.= $data->row()->products_id;
             }else{
                 $scan.= '0';
@@ -7150,10 +7151,10 @@ echo $table;
         $branch_id = $this->session->userdata('branch_id');
 
         if($name != ''){
-            $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND (name like '%$name%' OR code like '%$name%') ORDER BY name ASC");
+            $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND (name like '%$name%' OR code like '%$name%' OR IFNULL(code_alt,'') like '%$name%') ORDER BY CASE WHEN code = ".$this->db->escape($name)." OR code_alt = ".$this->db->escape($name)." THEN 0 ELSE 1 END, name ASC");
 
             if($data->num_rows()>0){
-                if($name === $data->row()->code){
+                if($name === $data->row()->code || (!empty($data->row()->code_alt) && $name === $data->row()->code_alt)){
                     $scan.= $data->row()->products_id;
                 }else{
                     $scan.= '0';
@@ -7183,7 +7184,7 @@ echo $table;
                                     </div>
                                     <div class="ml-4">
                                         <div class="text-dark-75 font-weight-normal font-size-lg mb-0">
-                                            '.$row['name'].'- <b class="text-danger">['.$this->db->get_where('mark', array('mark_id'=>$row['mark']))->row()->name.']</b></div>
+                                            '.$row['name'].' - '.$row['code'].(!empty($row['code_alt']) ? ' / '.$row['code_alt'] : '').'- <b class="text-danger">['.$this->db->get_where('mark', array('mark_id'=>$row['mark']))->row()->name.']</b></div>
                                         <a href="javascript:void(0);" class="text-muted font-weight-bold text-hover-primary">Inventario:
                                             <span class="label label-lg font-weight-bold  label-light-info label-inline">'.$stock_inventario.'</span></a>
                                         <a href="javascript:void(0);" class="text-muted font-weight-bold text-hover-primary">Bodega:
@@ -7239,7 +7240,7 @@ echo $table;
             $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND category like '%$categorias%' ");
             
         }else{
-            $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND (name like '%$name%' OR code like '%$name%')");
+            $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND (name like '%$name%' OR code like '%$name%' OR IFNULL(code_alt,'') like '%$name%')");
         }
         
 
@@ -9098,7 +9099,7 @@ if($param1 == 'product_solicitud'){
     $branch_id = $this->session->userdata('branch_id');
 
     if($name != ''){
-    $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND (name LIKE '%$name%' OR code LIKE '%$name%') ORDER BY name");
+    $data = $this->db->query("SELECT * FROM `products` WHERE status ='1' AND (name LIKE '%$name%' OR code LIKE '%$name%' OR IFNULL(code_alt,'') LIKE '%$name%') ORDER BY name");
 
     if($data->num_rows()>0){
 
@@ -10469,6 +10470,7 @@ if($currentTime <= json_decode($payload)->exp){
                 }
                 else
                 {
+                    $this->crud_model->ensure_product_code_alt_column();
                     return $this->tables_model->get_inventario();    
                 }
             }
@@ -11099,13 +11101,15 @@ if($currentTime <= json_decode($payload)->exp){
       
         $q = trim($this->input->post('q'));
        
-        $this->db->select('products_id as id, CONCAT(name, " (", code, ")") as text');
+        $this->db->select('products_id as id, name, code, code_alt');
         $this->db->from('products');
         $this->db->where('status', 1);
         if (!empty($q)) {
+            $this->crud_model->ensure_product_code_alt_column();
             $this->db->group_start();
             $this->db->like('name', $q);
             $this->db->or_like('code', $q);
+            $this->db->or_like('code_alt', $q);
             $this->db->group_end();
         } else {
             // Si no hay búsqueda, no devolver nada para evitar mostrar todos
@@ -11114,7 +11118,17 @@ if($currentTime <= json_decode($payload)->exp){
             return;
         }
         $query = $this->db->get();
-        $results = $query->result_array();
+        $results = array();
+        foreach ($query->result_array() as $row) {
+            $code_label = $row['code'];
+            if (!empty($row['code_alt'])) {
+                $code_label .= ' / ' . $row['code_alt'];
+            }
+            $results[] = array(
+                'id' => $row['id'],
+                'text' => $row['name'] . ' (' . $code_label . ')'
+            );
+        }
        
         if (!empty($results)) {
             log_message('error', 'First result: ' . json_encode($results[0]));

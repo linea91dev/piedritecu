@@ -38,7 +38,7 @@
                                     <div class="col-sm-12">
                                         <h5> <b> Producto: </b></h5>
                                         <div class=" spinner-success spinner-left" id='spinnerPr'>
-                                            <input type="text" autocomplete="off" class='form-control' id='name_pr' placeholder='Ingrese el nombre o código' onchange="search()" autofocus value='<?php echo $this->db->get_where('products', array('products_id'=>$pro))->row()->name;?>'>
+                                            <input type="text" autocomplete="off" class='form-control' id='name_pr' placeholder='Ingrese nombre, código o código alterno' onchange="search()" autofocus value='<?php echo $this->db->get_where('products', array('products_id'=>$pro))->row()->name;?>'>
                                         </div>
                                         <br>
                                     </div>

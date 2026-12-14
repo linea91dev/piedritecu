@@ -64,7 +64,7 @@
                             <div class="col-sm-12"> <br>
                                 <div class="input-group">
                                     <input type="text" autocomplete="off" class='form-control' id='name_pr'
-                                        placeholder='Ingrese el nombre o código' onchange="search(this.value)"
+                                        placeholder='Ingrese nombre, código o código alterno' onchange="search(this.value)"
                                         autofocus>
                                 </div>
                                 <br>

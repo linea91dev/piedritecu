@@ -32,7 +32,7 @@
                                 <div class="row">
                                     <div class="col-sm-12"> <br>
                                         <div class="spinner-success spinner-left" id='spinnerPr'>
-                                            <input autocomplete="off" type="text" class='form-control' id='name' onchange="search()"  placeholder='Ingrese el nombre o código' autofocus>
+                                            <input autocomplete="off" type="text" class='form-control' id='name' onchange="search()"  placeholder='Ingrese nombre, código o código alterno' autofocus>
                                         </div>
                                         <br>
                                     </div>

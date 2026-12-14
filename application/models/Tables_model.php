@@ -1641,7 +1641,8 @@ class Tables_model extends CI_Model
                 }//aqui_voy 
                 
                 $sub_array[] = $n++;  
-                $sub_array[] = $row->code;  
+                $sub_array[] = $row->code;
+                $sub_array[] = !empty($row->code_alt) ? $row->code_alt : '';
                 $sub_array[] = $row->name;  
                 $sub_array[] = '<div class="d-flex flex-shrink-0">&nbsp;
                     <a href="'.base_url().'admin/producto_detalle/'.$row->products_id.'" data-toggle="tooltip" data-original-title="Movimiento del producto" class="btn btn-icon btn-bg-light btn-active-color-info btn-sm">
@@ -1785,7 +1786,8 @@ class Tables_model extends CI_Model
        {  
            $this->db->group_start();
            $this->db->like("name", $_POST["search"]["value"]);
-           $this->db->or_like("code", $_POST["search"]["value"]);  
+           $this->db->or_like("code", $_POST["search"]["value"]);
+           $this->db->or_like("code_alt", $_POST["search"]["value"]);
            $this->db->group_end();
        }  
        if(isset($_POST["order"]))  
