@@ -8,6 +8,10 @@
     foreach ($sale as $row):
     $lines = $this->crud_model->get_sale_shipping_lines($row['code']);
     $trips_done = $this->crud_model->count_sale_delivery_trips($row['code']);
+    $flete_venta = $this->crud_model->sale_freight_total($row['code']);
+    $flete_asignado = $this->crud_model->sale_freight_allocated($row['code']);
+    $flete_restante = $this->crud_model->sale_freight_remaining($row['code']);
+    $tipo_pago = ((int)$row['credito'] === 1) ? 'Crédito' : 'Contado';
     $employees = $this->db->get_where('admin', array('type' => '2', 'status' => 1))->result_array();
     $transports = $this->db->get_where('transport', array('status' => 1, 'branch_id' => $branch_id))->result_array();
     $companies = $this->db->get_where('delivery_company', array('status'=>1))->result_array();
@@ -20,11 +24,34 @@
                 <div class="alert alert-custom alert-light-primary" role="alert">
                     <div class="alert-icon"><i class="flaticon2-delivery-package text-primary"></i></div>
                     <div class="alert-text">
-                        Puedes registrar <b>uno o varios viajes</b> en esta entrega, cada uno con su piloto, vehículo y cantidades parciales.
-                        El envío seguirá pendiente hasta completar todos los productos.
+                        Puedes registrar <b>uno o varios viajes</b> en esta entrega, cada uno con su piloto, vehículo, cantidades y <b>monto de flete por camión</b>.
+                        El flete cobrado por la vendedora se reparte entre los viajes hasta cuadrar.
+                        Venta: <b><?php echo htmlspecialchars($row['code']);?></b> · Tipo: <b><?php echo $tipo_pago;?></b>
                         <?php if ($trips_done > 0): ?>
                         <br><small>Viajes previos registrados: <b><?php echo (int)$trips_done;?></b></small>
                         <?php endif; ?>
+                    </div>
+                </div>
+            </div>
+            <div class="col-sm-12 mb-4">
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="bg-light-info rounded p-3 text-center">
+                            <div class="text-muted font-size-sm">Flete venta (vendedora)</div>
+                            <div class="font-weight-bolder font-size-h5" id="lbl_flete_venta"><?php echo $moneda.number_format($flete_venta,2,'.',',');?></div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="bg-light-warning rounded p-3 text-center">
+                            <div class="text-muted font-size-sm">Ya asignado a camiones</div>
+                            <div class="font-weight-bolder font-size-h5" id="lbl_flete_asignado"><?php echo $moneda.number_format($flete_asignado,2,'.',',');?></div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="bg-light-success rounded p-3 text-center">
+                            <div class="text-muted font-size-sm">Restante por asignar</div>
+                            <div class="font-weight-bolder font-size-h5 text-success" id="lbl_flete_restante"><?php echo $moneda.number_format($flete_restante,2,'.',',');?></div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -161,7 +188,9 @@
 <script type="text/javascript">
 (function() {
     var moneda = <?php echo json_encode($moneda); ?>;
-    var shippingCost = <?php echo json_encode((float)$row['shipping_cost']); ?>;
+    var shippingCost = <?php echo json_encode((float)$flete_venta); ?>;
+    var freightAllocatedPrev = <?php echo json_encode((float)$flete_asignado); ?>;
+    var freightRemaining = <?php echo json_encode((float)$flete_restante); ?>;
     var lines = <?php echo json_encode($lines); ?>;
     var employees = <?php echo json_encode(array_map(function($e) {
         return array('id' => $e['admin_id'], 'name' => '');
@@ -221,9 +250,27 @@
         return html;
     }
 
+    function fleteUsadoEnFormulario() {
+        var sum = 0;
+        $('.viaje-block .cost-input').each(function() {
+            sum += parseFloat($(this).val()) || 0;
+        });
+        return sum;
+    }
+
+    function actualizarResumenFlete() {
+        var usado = fleteUsadoEnFormulario();
+        var asignado = freightAllocatedPrev + usado;
+        var restante = Math.max(0, shippingCost - asignado);
+        $('#lbl_flete_asignado').text(moneda + asignado.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+        $('#lbl_flete_restante').text(moneda + restante.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+        return restante;
+    }
+
     window.agregarViaje = function() {
         var idx = viajeIndex++;
-        var costDefault = (idx === 0 && shippingCost > 0) ? shippingCost : 0;
+        var usado = fleteUsadoEnFormulario();
+        var costDefault = Math.max(0, freightRemaining - usado);
         var html =
             '<div class="card card-custom border mb-4 viaje-block" data-idx="' + idx + '">' +
             '  <div class="card-header py-3 d-flex justify-content-between align-items-center">' +
@@ -252,10 +299,12 @@
             '          <select class="form-control" name="trips[' + idx + '][list_company]">' + companyOptions + '</select>' +
             '        </div>' +
             '      </div>' +
-            '      <div class="col-md-4"><div class="form-group"><label>Costo</label>' +
-            '        <input type="number" class="form-control cost-input" name="trips[' + idx + '][cost]" value="' + costDefault.toFixed(2) + '" min="0" step="0.01" oninput="calcTotalViaje(this)" /></div></div>' +
+            '      <div class="col-md-4"><div class="form-group"><label>Monto flete (camión)</label>' +
+            '        <input type="number" class="form-control cost-input" name="trips[' + idx + '][cost]" value="' + costDefault.toFixed(2) + '" min="0" step="0.01" oninput="calcTotalViaje(this)" />' +
+            '        <small class="text-muted">Parte del flete de la venta para este camión</small></div></div>' +
             '      <div class="col-md-4"><div class="form-group"><label>Costo extra</label>' +
-            '        <input type="number" class="form-control cost-extra-input" name="trips[' + idx + '][cost_extra]" value="0" min="0" step="0.01" oninput="calcTotalViaje(this)" /></div></div>' +
+            '        <input type="number" class="form-control cost-extra-input" name="trips[' + idx + '][cost_extra]" value="0" min="0" step="0.01" oninput="calcTotalViaje(this)" />' +
+            '        <small class="text-muted">Fuera del flete de venta</small></div></div>' +
             '      <div class="col-md-4"><div class="form-group"><label>Total viaje</label>' +
             '        <input type="number" class="form-control total-input" name="trips[' + idx + '][total]" value="' + costDefault.toFixed(2) + '" min="0" step="0.01" readonly /></div></div>' +
             '      <div class="col-12">' +
@@ -270,6 +319,7 @@
             '</div>';
         $('#viajes_container').append(html);
         renumerarViajes();
+        actualizarResumenFlete();
     };
 
     window.quitarViaje = function(btn) {
@@ -280,6 +330,7 @@
         $(btn).closest('.viaje-block').remove();
         renumerarViajes();
         recalcularRestantes();
+        actualizarResumenFlete();
     };
 
     function renumerarViajes() {
@@ -302,6 +353,7 @@
         var c = parseFloat(block.find('.cost-input').val()) || 0;
         var e = parseFloat(block.find('.cost-extra-input').val()) || 0;
         block.find('.total-input').val((c + e).toFixed(2));
+        actualizarResumenFlete();
     };
 
     window.recalcularRestantes = function() {
@@ -349,6 +401,13 @@
             var rem = parseFloat(ln.remaining) || 0;
             if ((used[ln.line_index] || 0) > rem + 0.0001) {
                 alert('Las cantidades del producto "' + ln.product_name + '" superan el restante (' + rem + ').');
+                return false;
+            }
+        }
+        if (shippingCost > 0) {
+            var fleteForm = fleteUsadoEnFormulario();
+            if (fleteForm > freightRemaining + 0.009) {
+                alert('El flete de los viajes (' + fleteForm.toFixed(2) + ') supera el restante (' + freightRemaining.toFixed(2) + ' de ' + shippingCost.toFixed(2) + ').');
                 return false;
             }
         }

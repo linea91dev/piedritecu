@@ -60,6 +60,12 @@
                     <?php endif;?>
                     &nbsp;
                     <div>
+                        <a href="<?php echo base_url(); ?>admin/cierre_entregas/"
+                            class="btn btn-light-warning font-weight-bolder mr-2">
+                            <span class="svg-icon menu-icon">
+                                <i class="flaticon-file-2"></i>
+                            </span>Cierre entregas
+                        </a>
                         <a href="<?php echo base_url(); ?>admin/entregas/"
                             class="btn btn-light-success font-weight-bolder">
                             <span class="svg-icon menu-icon">
@@ -113,9 +119,10 @@
                                     <th>Código</th>
                                     <th>Fecha para envio</th>
                                     <th>Cliente</th>
+                                    <th>Tipo</th>
                                     <th>Vendedor</th>
                                     <th>Avance entrega</th>
-                                    <th>Costo de envío</th>
+                                    <th>Flete (venta / restante)</th>
                                     <th>Total</th>
                                     <th>Acciones</th>
                                 </tr>
@@ -130,6 +137,7 @@
                                     }
                                     $trips_n = $this->crud_model->count_sale_delivery_trips($row['code']);
                                     $pct = ($sold_qty > 0) ? round(($sent_qty / $sold_qty) * 100) : 0;
+                                    $flete_rest = $this->crud_model->sale_freight_remaining($row['code']);
                                 ?>
                                 <tr>
                                     <td> <?php echo $n++; ?> </td>
@@ -157,6 +165,13 @@
                                         <?php echo $row['name'];?>
                                     </td>
                                     <td>
+                                        <?php if ((int)$row['credito'] === 1): ?>
+                                        <span class="label label-light-warning label-inline">Crédito</span>
+                                        <?php else: ?>
+                                        <span class="label label-light-success label-inline">Contado</span>
+                                        <?php endif; ?>
+                                    </td>
+                                    <td>
                                         <?php echo $this->crud_model->getName('admin', $row['responsable']);?>
                                     </td>
                                     <td>
@@ -167,7 +182,9 @@
                                         <span class="label label-light-primary label-inline font-weight-bold" style="color:#000 !important;">Pendiente</span>
                                         <?php endif; ?>
                                     </td>
-                                    <td><?php echo $moneda.number_format($row['shipping_cost'],2,'.',',');?>
+                                    <td>
+                                        <?php echo $moneda.number_format($row['shipping_cost'],2,'.',',');?>
+                                        <br><small class="text-muted">Restante: <?php echo $moneda.number_format($flete_rest,2,'.',',');?></small>
                                     </td>
                                     <td>
                                         <?php echo $moneda.number_format($row['total'],2,'.',',');?>

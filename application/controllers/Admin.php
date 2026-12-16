@@ -752,7 +752,10 @@ class Admin extends CI_Controller
 
             $ok = $this->crud_model->create_delivery();
             if ($ok === false) {
-                $this->session->set_flashdata('error_message' , "No se pudo registrar: revisa cantidades restantes, piloto y vehículo en cada viaje.");
+                $err = !empty($this->crud_model->delivery_error)
+                    ? $this->crud_model->delivery_error
+                    : "No se pudo registrar: revisa cantidades restantes, flete por camión, piloto y vehículo en cada viaje.";
+                $this->session->set_flashdata('error_message', $err);
                 redirect(base_url() . 'admin/envios/', 'refresh');
             }
             $this->session->set_flashdata('flash_message' , "Entrega(s) registrada(s) correctamente.");
@@ -786,6 +789,55 @@ class Admin extends CI_Controller
 
         $page_data['page_name']  = 'entregas';
         $page_data['page_title'] = "Entregas realizadas";
+        $this->load->view('backend/index', $page_data);
+    }
+
+    /**
+     * Cierre diario/mensual de entregas: factura (crédito/contado), camión y flete asignado.
+     */
+    function cierre_entregas($param1 = '', $param2 = '')
+    {
+        $this->admin_login();
+        $this->ver_permisos('ver_envios');
+        $this->crud_model->ensure_delivery_items_table();
+
+        $periodo = $this->input->post('periodo');
+        if ($periodo == '') $periodo = $this->input->get('periodo');
+        if ($periodo != 'mensual') $periodo = 'diario';
+
+        $date_initial = $this->input->post('date_initial');
+        $date_final = $this->input->post('date_final');
+        if ($date_initial == '') $date_initial = $this->input->get('date_initial');
+        if ($date_final == '') $date_final = $this->input->get('date_final');
+
+        if ($periodo == 'mensual') {
+            $month = $this->input->post('month');
+            $year = $this->input->post('year');
+            if ($month == '') $month = $this->input->get('month');
+            if ($year == '') $year = $this->input->get('year');
+            if ($month == '') $month = date('m');
+            if ($year == '') $year = date('Y');
+            $date_initial = date('Y-m-01', strtotime($year.'-'.$month.'-01'));
+            $date_final = date('Y-m-t', strtotime($date_initial));
+            $page_data['month'] = $month;
+            $page_data['year'] = $year;
+        } else {
+            if ($date_initial != '' && $date_final != '') {
+                $date_initial = date('Y-m-d', strtotime($date_initial));
+                $date_final = date('Y-m-d', strtotime($date_final));
+            } else {
+                $date_initial = date('Y-m-d');
+                $date_final = date('Y-m-d');
+            }
+        }
+
+        $cierre = $this->crud_model->get_cierre_entregas($date_initial, $date_final);
+        $page_data['periodo'] = $periodo;
+        $page_data['date_initial'] = $date_initial;
+        $page_data['date_final'] = $date_final;
+        $page_data['cierre'] = $cierre;
+        $page_data['page_name'] = 'cierre_entregas';
+        $page_data['page_title'] = 'Cierre de entregas';
         $this->load->view('backend/index', $page_data);
     }
 
@@ -5575,6 +5627,11 @@ echo $table;
             $this->ver_permisos('envios');
             $this->crud_model->downloadExcelEntregas();
         }
+        if ($param1 == 'cierre_entregas')
+        {
+            $this->ver_permisos('reportes_envios');
+            $this->crud_model->downloadExcelCierreEntregas($param2, $param3);
+        }
         if ($param1 == 'creditos')
         {
             $this->ver_permisos('creditos');
@@ -5824,6 +5881,11 @@ echo $table;
         {
             $this->ver_permisos('reportes_envios');
             $this->crud_model->downloadPDFEntrega($param2);
+        }
+        if ($param1 == 'cierre_entregas')
+        {
+            $this->ver_permisos('reportes_envios');
+            $this->crud_model->downloadPDFCierreEntregas($param2, $param3);
         }
         if ($param1 == 'creditos')
         {

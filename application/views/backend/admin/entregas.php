@@ -55,6 +55,11 @@
                             </div>
                         </div>
                     <?php endif;?>
+                        <a href="<?php echo base_url(); ?>admin/cierre_entregas/" class="btn btn-light-warning font-weight-bolder mr-2">
+                            <span class="svg-icon menu-icon">
+                                <i class="flaticon-file-2"></i>
+                            </span>Cierre entregas
+                        </a>
                         <a href="<?php echo base_url(); ?>admin/envios/" class="btn btn-light-success font-weight-bolder">
                             <span class="svg-icon menu-icon">
                                 <i class="fas fa-shipping-fast"></i>

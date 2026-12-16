@@ -212,7 +212,7 @@
                             </div>
                         </li>
                         <?php endif; if($user_type == 1 || ($permisos['herramientas'] == 1 && ($permisos['ver_ventas'] == 1 || $permisos['ver_compras'] == 1 || $permisos['ver_cotizaciones'] == 1 || $permisos['creditos'] == 1 || $permisos['ver_anulaciones'] == 1 || $permisos['ver_cambios'] == 1 || $permisos['ver_envios'] == 1 || $permisos['transporte'] == 1))):?>
-                        <li class="menu-item menu-item-submenu menu-item-rel <?php if($page_name == 'nuevo_cambio' || $page_name == 'detalles_venta' || $page_name == 'detalles_compra' || $page_name == 'cambios' || $page_name == 'transporte' || $page_name == 'transporte_servicios' || $page_name == 'nueva_compra' || $page_name == 'nueva_solicitud' || $page_name == 'ventas' || $page_name == 'compras' || $page_name == 'cotizaciones' || $page_name == 'nueva_cotizacion' || $page_name == 'creditos' || $page_name == 'anulaciones' || $page_name == 'anulacion' || $page_name == 'envios' || $page_name == 'entregas') echo 'menu-item-active';?>" data-menu-toggle="click" aria-haspopup="true">
+                        <li class="menu-item menu-item-submenu menu-item-rel <?php if($page_name == 'nuevo_cambio' || $page_name == 'detalles_venta' || $page_name == 'detalles_compra' || $page_name == 'cambios' || $page_name == 'transporte' || $page_name == 'transporte_servicios' || $page_name == 'nueva_compra' || $page_name == 'nueva_solicitud' || $page_name == 'ventas' || $page_name == 'compras' || $page_name == 'cotizaciones' || $page_name == 'nueva_cotizacion' || $page_name == 'creditos' || $page_name == 'anulaciones' || $page_name == 'anulacion' || $page_name == 'envios' || $page_name == 'entregas' || $page_name == 'cierre_entregas') echo 'menu-item-active';?>" data-menu-toggle="click" aria-haspopup="true">
                             <a href="javascript:;" class="menu-link menu-toggle">
                                 <span class="menu-text">Herramientas</span>
                                 <span class="menu-desc"></span>
@@ -290,6 +290,14 @@
                                                 <i class="fas fa-shipping-fast"></i>
                                             </span>
                                             <span class="menu-text">Envíos</span>
+                                        </a>
+                                    </li>
+                                    <li class="menu-item menu-item-submenu" data-menu-toggle="hover" aria-haspopup="true">
+                                        <a href="<?php echo base_url();?>admin/cierre_entregas/" class="menu-link">
+                                            <span class="svg-icon menu-icon">
+                                                <i class="flaticon-file-2"></i>
+                                            </span>
+                                            <span class="menu-text">Cierre entregas</span>
                                         </a>
                                     </li>
                                     <?php endif; if($user_type == 1 || $permisos['transporte'] == 1):?>

@@ -3320,7 +3320,13 @@ class Crud_model extends CI_Model {
     function get_shippings()
     {   
         $branch_id = $this->session->userdata('branch_id');
-        return $this->db->order_by('sales_id','ASC')->get_where('sales', array('branch_id'=>$branch_id, 'shipping'=>1 , 'status'=>1, 'estado'=>2));
+        // Incluye contado (estado 2) y crédito (estado 1) con envío pendiente/parcial
+        return $this->db->order_by('sales_id','ASC')
+            ->where('branch_id', $branch_id)
+            ->where('shipping', 1)
+            ->where('status', 1)
+            ->where_in('estado', array(1, 2))
+            ->get('sales');
     }
 
     function get_deliveries()
@@ -3443,6 +3449,142 @@ class Crud_model extends CI_Model {
             'sale_code' => $sale_code,
             'status' => 1
         ))->where_in('estado', array(1, 2))->count_all_results('delivery');
+    }
+
+    /** Flete cobrado por vendedora en la venta (sales.shipping_cost). */
+    function sale_freight_total($sale_code)
+    {
+        $sale = $this->db->get_where('sales', array('code' => $sale_code))->row();
+        return $sale ? floatval($sale->shipping_cost) : 0;
+    }
+
+    /** Suma de flete ya asignado a viajes/camiones (delivery.cost de viajes activos). */
+    function sale_freight_allocated($sale_code)
+    {
+        $row = $this->db->query(
+            "SELECT COALESCE(SUM(cost),0) AS total FROM delivery
+             WHERE sale_code = ? AND status = 1 AND estado IN (1,2)",
+            array($sale_code)
+        )->row();
+        return $row ? floatval($row->total) : 0;
+    }
+
+    function sale_freight_remaining($sale_code)
+    {
+        return max(0, $this->sale_freight_total($sale_code) - $this->sale_freight_allocated($sale_code));
+    }
+
+    /** Etiqueta de camión/transporte de un viaje. */
+    function get_delivery_truck_label($delivery_row)
+    {
+        if (is_object($delivery_row)) $delivery_row = (array)$delivery_row;
+        $service_id = isset($delivery_row['service_transport']) ? (int)$delivery_row['service_transport'] : 0;
+        if ($service_id <= 0) return '—';
+        $st = $this->db->get_where('service_transport', array('service_transport_id' => $service_id))->row();
+        if (!$st) return '—';
+        if ((int)$st->type === 2) {
+            $co = $this->db->get_where('delivery_company', array('delivery_company_id' => $st->company_id))->row();
+            $name = $co ? $co->name : 'Externo';
+            if (!empty($st->code)) $name .= ' ('.$st->code.')';
+            return $name;
+        }
+        $tr = $this->db->get_where('transport', array('transport_id' => $st->transport_id))->row();
+        if (!$tr) return 'Interno';
+        return trim($tr->name.(!empty($tr->license_plate) ? ' - '.$tr->license_plate : ''));
+    }
+
+    /**
+     * Cierre de entregas: viajes del periodo con factura, tipo pago, camión y flete.
+     */
+    function get_cierre_entregas($date_initial, $date_final, $branch_id = null)
+    {
+        if ($branch_id === null) $branch_id = $this->session->userdata('branch_id');
+        $date_initial = date('Y-m-d', strtotime($date_initial));
+        $date_final = date('Y-m-d', strtotime($date_final));
+
+        $sql = "SELECT d.*,
+                       s.code AS sale_code_ref,
+                       s.name AS client_name,
+                       s.credito,
+                       s.metodo,
+                       s.total AS sale_total,
+                       s.shipping_cost,
+                       s.serie_fel,
+                       s.factura,
+                       s.estado AS sale_estado,
+                       s.responsable AS sale_vendedor
+                FROM delivery d
+                INNER JOIN sales s ON s.code = d.sale_code
+                WHERE d.branch_id = ?
+                  AND d.status = 1
+                  AND d.estado IN (1,2)
+                  AND DATE(d.fecha_entrega) >= DATE(?)
+                  AND DATE(d.fecha_entrega) <= DATE(?)
+                ORDER BY d.fecha_entrega ASC, d.delivery_id ASC";
+        $rows = $this->db->query($sql, array((int)$branch_id, $date_initial, $date_final))->result_array();
+
+        $result = array();
+        $tot_flete_asignado = 0;
+        $tot_extra = 0;
+        $por_camion = array();
+
+        foreach ($rows as $r) {
+            $items = $this->get_delivery_items($r['delivery_id']);
+            $productos = array();
+            foreach ($items as $it) {
+                $qty = rtrim(rtrim(number_format(floatval($it['amount']), 2, '.', ''), '0'), '.');
+                $productos[] = $it['product_name'].' x'.$qty;
+            }
+            $camion = $this->get_delivery_truck_label($r);
+            $tipo = ((int)$r['credito'] === 1) ? 'Crédito' : 'Contado';
+            $factura = !empty($r['serie_fel']) ? $r['serie_fel'] : $r['sale_code'];
+            $flete = floatval($r['cost']);
+            $extra = floatval($r['cost_extra']);
+            $tot_flete_asignado += $flete;
+            $tot_extra += $extra;
+
+            if (!isset($por_camion[$camion])) {
+                $por_camion[$camion] = array('camion' => $camion, 'viajes' => 0, 'flete' => 0, 'extra' => 0, 'total' => 0);
+            }
+            $por_camion[$camion]['viajes']++;
+            $por_camion[$camion]['flete'] += $flete;
+            $por_camion[$camion]['extra'] += $extra;
+            $por_camion[$camion]['total'] += floatval($r['total']);
+
+            $result[] = array(
+                'delivery_id' => $r['delivery_id'],
+                'delivery_code' => $r['code'],
+                'fecha' => $r['fecha_entrega'],
+                'sale_code' => $r['sale_code'],
+                'factura' => $factura,
+                'tipo_pago' => $tipo,
+                'credito' => (int)$r['credito'],
+                'cliente' => $r['client_name'],
+                'vendedor' => $this->getName('admin', $r['sale_vendedor']),
+                'piloto' => $this->getName('admin', $r['responsable_id']),
+                'camion' => $camion,
+                'productos' => implode(', ', $productos),
+                'flete_viaje' => $flete,
+                'costo_extra' => $extra,
+                'total_viaje' => floatval($r['total']),
+                'flete_venta' => floatval($r['shipping_cost']),
+                'flete_asignado_venta' => $this->sale_freight_allocated($r['sale_code']),
+                'estado_viaje' => ((int)$r['estado'] === 2) ? 'Entregado' : 'En ruta'
+            );
+        }
+
+        return array(
+            'rows' => $result,
+            'por_camion' => array_values($por_camion),
+            'totales' => array(
+                'viajes' => count($result),
+                'flete' => $tot_flete_asignado,
+                'extra' => $tot_extra,
+                'total' => $tot_flete_asignado + $tot_extra
+            ),
+            'date_initial' => $date_initial,
+            'date_final' => $date_final
+        );
     }
 
     function create_sale($code, $user_sale = ''){
@@ -5078,9 +5220,25 @@ class Crud_model extends CI_Model {
                 return false;
             }
             $t['items'] = $items;
+            $t['cost'] = isset($t['cost']) ? floatval($t['cost']) : 0;
+            $t['cost_extra'] = isset($t['cost_extra']) ? floatval($t['cost_extra']) : 0;
             $normalized[] = $t;
         }
         if (empty($normalized)) {
+            return false;
+        }
+
+        // Flete de la venta: la suma de cost de viajes no puede superar el restante
+        $freight_total = $this->sale_freight_total($sale_code);
+        $freight_remaining = $this->sale_freight_remaining($sale_code);
+        $freight_new = 0;
+        foreach ($normalized as $t) {
+            $freight_new += floatval($t['cost']);
+        }
+        if ($freight_total > 0 && $freight_new > $freight_remaining + 0.009) {
+            $this->delivery_error = 'El flete asignado a los viajes ('.number_format($freight_new, 2, '.', ',').
+                ') supera el restante de la venta ('.number_format($freight_remaining, 2, '.', ',').
+                ' de '.number_format($freight_total, 2, '.', ',').').';
             return false;
         }
 
@@ -11762,6 +11920,74 @@ function new_change()
         $objWriter->save('php://output');
     }
 
+    public function downloadExcelCierreEntregas($date_initial = '', $date_final = '')
+    {
+        if ($date_initial == '' || $date_initial == '0') $date_initial = date('Y-m-d');
+        if ($date_final == '' || $date_final == '0') $date_final = date('Y-m-d');
+        $cierre = $this->get_cierre_entregas($date_initial, $date_final);
+        $moneda = $this->get_info('moneda');
+        $objPHPExcel = new PHPExcel();
+        $objPHPExcel->setActiveSheetIndex(0);
+        $headers = array(
+            'A'=>'Fecha','B'=>'Factura','C'=>'Código venta','D'=>'Tipo','E'=>'Cliente',
+            'F'=>'Camión','G'=>'Piloto','H'=>'Productos','I'=>'Flete viaje','J'=>'Extra',
+            'K'=>'Total viaje','L'=>'Flete venta','M'=>'Flete asignado venta','N'=>'Estado'
+        );
+        foreach ($headers as $col => $label) {
+            $objPHPExcel->getActiveSheet()->setCellValue($col.'1', $label);
+            $objPHPExcel->getActiveSheet()->getColumnDimension($col)->setAutoSize(true);
+        }
+        $r = 2;
+        foreach ($cierre['rows'] as $row) {
+            $objPHPExcel->getActiveSheet()->setCellValue('A'.$r, date('d/m/Y H:i', strtotime($row['fecha'])));
+            $objPHPExcel->getActiveSheet()->setCellValue('B'.$r, $row['factura']);
+            $objPHPExcel->getActiveSheet()->setCellValue('C'.$r, $row['sale_code']);
+            $objPHPExcel->getActiveSheet()->setCellValue('D'.$r, $row['tipo_pago']);
+            $objPHPExcel->getActiveSheet()->setCellValue('E'.$r, $row['cliente']);
+            $objPHPExcel->getActiveSheet()->setCellValue('F'.$r, $row['camion']);
+            $objPHPExcel->getActiveSheet()->setCellValue('G'.$r, $row['piloto']);
+            $objPHPExcel->getActiveSheet()->setCellValue('H'.$r, $row['productos']);
+            $objPHPExcel->getActiveSheet()->setCellValue('I'.$r, $moneda.number_format($row['flete_viaje'],2,'.',','));
+            $objPHPExcel->getActiveSheet()->setCellValue('J'.$r, $moneda.number_format($row['costo_extra'],2,'.',','));
+            $objPHPExcel->getActiveSheet()->setCellValue('K'.$r, $moneda.number_format($row['total_viaje'],2,'.',','));
+            $objPHPExcel->getActiveSheet()->setCellValue('L'.$r, $moneda.number_format($row['flete_venta'],2,'.',','));
+            $objPHPExcel->getActiveSheet()->setCellValue('M'.$r, $moneda.number_format($row['flete_asignado_venta'],2,'.',','));
+            $objPHPExcel->getActiveSheet()->setCellValue('N'.$r, $row['estado_viaje']);
+            $r++;
+        }
+        $r += 2;
+        $objPHPExcel->getActiveSheet()->setCellValue('A'.$r, 'Acumulado por camión');
+        $r++;
+        $objPHPExcel->getActiveSheet()->setCellValue('A'.$r, 'Camión');
+        $objPHPExcel->getActiveSheet()->setCellValue('B'.$r, 'Viajes');
+        $objPHPExcel->getActiveSheet()->setCellValue('C'.$r, 'Flete');
+        $objPHPExcel->getActiveSheet()->setCellValue('D'.$r, 'Extra');
+        $objPHPExcel->getActiveSheet()->setCellValue('E'.$r, 'Total');
+        $r++;
+        foreach ($cierre['por_camion'] as $c) {
+            $objPHPExcel->getActiveSheet()->setCellValue('A'.$r, $c['camion']);
+            $objPHPExcel->getActiveSheet()->setCellValue('B'.$r, $c['viajes']);
+            $objPHPExcel->getActiveSheet()->setCellValue('C'.$r, $moneda.number_format($c['flete'],2,'.',','));
+            $objPHPExcel->getActiveSheet()->setCellValue('D'.$r, $moneda.number_format($c['extra'],2,'.',','));
+            $objPHPExcel->getActiveSheet()->setCellValue('E'.$r, $moneda.number_format($c['total'],2,'.',','));
+            $r++;
+        }
+
+        $objPHPExcel->getActiveSheet()->setTitle('Cierre entregas');
+        header("Pragma: public");
+        header("Expires: 0");
+        header("Cache-Control: must-revalidate, post-check=0, pre-check=0");
+        header("Content-Type: application/force-download");
+        header("Content-Type: application/octet-stream");
+        header("Content-Type: application/download");
+        header('Content-Type: application/vnd.ms-excel');
+        header('Content-Disposition: attachment;filename="Cierre_entregas_'.$date_initial.'_'.$date_final.'.xlsx"');
+        header("Content-Transfer-Encoding: binary ");
+        $objWriter = new PHPExcel_Writer_Excel2007($objPHPExcel);
+        $objWriter->setOffice2003Compatibility(true);
+        $objWriter->save('php://output');
+    }
+
     public function downloadExcelCompras($initial, $final)
     {
         $total_tt = 0;
@@ -13483,6 +13709,31 @@ function new_change()
         $mpdf->packTableData = true;
         $mpdf->WriteHTML($html,2);
         $mpdf->Output($pdfFilePath, "I");  
+    }
+
+    public function downloadPDFCierreEntregas($date_initial = '', $date_final = '')
+    {
+        if ($date_initial == '' || $date_initial == '0') $date_initial = date('Y-m-d');
+        if ($date_final == '' || $date_final == '0') $date_final = date('Y-m-d');
+        $cierre = $this->get_cierre_entregas($date_initial, $date_final);
+        $data = array(
+            'cierre' => $cierre,
+            'date_initial' => $date_initial,
+            'date_final' => $date_final
+        );
+        $html = $this->load->view('backend/viewspdf/cierre_entregas.php', $data, TRUE);
+        $pdfFilePath = 'cierre_entregas-'.date('d-m-Y_H-i-s').'.pdf';
+        $this->load->library('M_pdf');
+        $mpdf = new mPDF('utf-8', 'A4-L');
+        $mpdf->packTableData = true;
+        $css = '';
+        if (preg_match('/<style[^>]*>(.*?)<\/style>/is', $html, $m)) {
+            $css = trim($m[1]);
+            $html = preg_replace('/<style[^>]*>.*?<\/style>/is', '', $html);
+        }
+        if ($css !== '') $mpdf->WriteHTML($css, 1);
+        $mpdf->WriteHTML($html, 2);
+        $mpdf->Output($pdfFilePath, 'I');
     }
 
     public function downloadPDFCreditos()
