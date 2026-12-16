@@ -89,34 +89,17 @@
                     </div>
                 </div>
             </div>
-            <div class="col-sm-6">
-                <div class="form-group">
-                    <label>Forma de pago <span class="text-danger">*</span></label>
-                    <select class="form-control" id="origin" name="origin" onchange="show_accounts(this.value)" required>
-                        <option value="0">Efectivo</option>
-                        <option value="1">Cheque</option>
-                        <option value="2">Tarjeta Débito</option>
-                        <option value="3">Transferencia</option>
-                    </select>
-                    <div class="cuentas mt-2" style="display:none;">
-                        <label>Cuenta bancaria <span class="text-danger">*</span></label>
-                        <select class="form-control" name="account_bank" id="account_bank">
-                            <?php
-                            $this->db->order_by('name_account', 'ASC');
-                            $this->db->where('status', '1');
-                            $this->db->where('bank_id !=', '0');
-                            $this->db->group_start();
-                            $this->db->where('branch_id', $branch_id);
-                            $this->db->or_where('branch_id', 0);
-                            $this->db->group_end();
-                            $accounts = $this->db->get('account_bank')->result_array();
-                            foreach($accounts as $rs):?>
-                            <option value="<?php echo $rs['account_bank_id']?>"><?php echo $rs['name_account'].' | '.$this->db->get_where('bank', array('bank_id' => $rs['bank_id']))->row()->name;?></option>
-                            <?php endforeach;?>
-                        </select>
-                    </div>
-                </div>
-            </div>
+            <?php
+                $direccion = '';
+                if (!empty($row['client_id'])) {
+                    $cli = $this->db->get_where('client', array('client_id'=>$row['client_id']))->row();
+                    if ($cli) $direccion = $cli->address;
+                }
+                if ($direccion == '' && !empty($row['delivery'])) $direccion = $row['delivery'];
+                if ($direccion == '' && !empty($row['address'])) $direccion = $row['address'];
+            ?>
+            <input type="hidden" name="address" value="<?php echo htmlspecialchars($direccion);?>" />
+            <input type="hidden" name="origin" value="0" />
 
             <div class="col-sm-12">
                 <h5 class="text-dark mb-3">Productos de la venta</h5>
@@ -156,24 +139,18 @@
                 <small class="text-muted">Ejemplo: un viaje con 40 sacos en camión UD y otro con 20 m de arena en Foton.</small>
             </div>
 
+            <?php if ($direccion != ''): ?>
             <div class="col-sm-12 mt-3">
-                <div class="form-group">
-                    <label>Dirección <span class="text-danger">*</span></label>
-                    <?php $direccion = '';
-                    if (!empty($row['client_id'])) {
-                        $cli = $this->db->get_where('client', array('client_id'=>$row['client_id']))->row();
-                        if ($cli) $direccion = $cli->address;
-                    }
-                    if ($direccion == '' && !empty($row['delivery'])) $direccion = $row['delivery'];
-                    if ($direccion == '' && !empty($row['address'])) $direccion = $row['address'];
-                    ?>
-                    <textarea name="address" class="form-control" required placeholder="Dirección exacta de entrega"><?php echo htmlspecialchars($direccion);?></textarea>
+                <div class="alert alert-light mb-0">
+                    <small class="text-muted">Dirección (automática):</small>
+                    <div><?php echo htmlspecialchars($direccion);?></div>
                 </div>
             </div>
-            <div class="col-sm-12">
+            <?php endif; ?>
+            <div class="col-sm-12 mt-3">
                 <div class="form-group">
                     <label>Notas</label>
-                    <textarea name="notes" class="form-control" placeholder="Anotaciones sobre la entrega o gastos extra"></textarea>
+                    <textarea name="notes" class="form-control" placeholder="Anotaciones sobre la entrega"></textarea>
                 </div>
             </div>
 
@@ -221,16 +198,6 @@
         $('#exampleModal .modal-dialog').removeClass('modal-xl');
     });
 
-    window.show_accounts = function(value) {
-        if (value > 0) {
-            document.getElementById("account_bank").required = true;
-            $('.cuentas').show(300);
-        } else {
-            document.getElementById("account_bank").required = false;
-            $('.cuentas').hide(300);
-        }
-    };
-
     function productRowsHtml(idx) {
         var html = '';
         for (var i = 0; i < lines.length; i++) {
@@ -256,15 +223,6 @@
             sum += parseFloat($(this).val()) || 0;
         });
         return sum;
-    }
-
-    function actualizarResumenFlete() {
-        var usado = fleteUsadoEnFormulario();
-        var asignado = freightAllocatedPrev + usado;
-        var restante = Math.max(0, shippingCost - asignado);
-        $('#lbl_flete_asignado').text(moneda + asignado.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','));
-        $('#lbl_flete_restante').text(moneda + restante.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','));
-        return restante;
     }
 
     window.agregarViaje = function() {
@@ -299,14 +257,11 @@
             '          <select class="form-control" name="trips[' + idx + '][list_company]">' + companyOptions + '</select>' +
             '        </div>' +
             '      </div>' +
-            '      <div class="col-md-4"><div class="form-group"><label>Monto flete (camión)</label>' +
-            '        <input type="number" class="form-control cost-input" name="trips[' + idx + '][cost]" value="' + costDefault.toFixed(2) + '" min="0" step="0.01" oninput="calcTotalViaje(this)" />' +
+            '      <div class="col-md-6"><div class="form-group"><label>Monto flete (camión)</label>' +
+            '        <input type="number" class="form-control cost-input" name="trips[' + idx + '][cost]" value="' + costDefault.toFixed(2) + '" min="0" step="0.01" oninput="actualizarResumenFlete()" />' +
+            '        <input type="hidden" name="trips[' + idx + '][cost_extra]" value="0" />' +
+            '        <input type="hidden" class="total-input" name="trips[' + idx + '][total]" value="' + costDefault.toFixed(2) + '" />' +
             '        <small class="text-muted">Parte del flete de la venta para este camión</small></div></div>' +
-            '      <div class="col-md-4"><div class="form-group"><label>Costo extra</label>' +
-            '        <input type="number" class="form-control cost-extra-input" name="trips[' + idx + '][cost_extra]" value="0" min="0" step="0.01" oninput="calcTotalViaje(this)" />' +
-            '        <small class="text-muted">Fuera del flete de venta</small></div></div>' +
-            '      <div class="col-md-4"><div class="form-group"><label>Total viaje</label>' +
-            '        <input type="number" class="form-control total-input" name="trips[' + idx + '][total]" value="' + costDefault.toFixed(2) + '" min="0" step="0.01" readonly /></div></div>' +
             '      <div class="col-12">' +
             '        <label>Cantidades de este viaje</label>' +
             '        <div class="table-responsive"><table class="table table-sm table-bordered mb-0">' +
@@ -348,12 +303,17 @@
         if (val === 'externo') block.find('.externo-wrap').show();
     };
 
-    window.calcTotalViaje = function(el) {
-        var block = $(el).closest('.viaje-block');
-        var c = parseFloat(block.find('.cost-input').val()) || 0;
-        var e = parseFloat(block.find('.cost-extra-input').val()) || 0;
-        block.find('.total-input').val((c + e).toFixed(2));
-        actualizarResumenFlete();
+    window.actualizarResumenFlete = function() {
+        $('.viaje-block').each(function() {
+            var c = parseFloat($(this).find('.cost-input').val()) || 0;
+            $(this).find('.total-input').val(c.toFixed(2));
+        });
+        var usado = fleteUsadoEnFormulario();
+        var asignado = freightAllocatedPrev + usado;
+        var restante = Math.max(0, shippingCost - asignado);
+        $('#lbl_flete_asignado').text(moneda + asignado.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+        $('#lbl_flete_restante').text(moneda + restante.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ','));
+        return restante;
     };
 
     window.recalcularRestantes = function() {

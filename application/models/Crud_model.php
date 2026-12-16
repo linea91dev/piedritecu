@@ -5151,11 +5151,24 @@ class Crud_model extends CI_Model {
         $sale_code     = $this->input->post('sale_code');
         $estado        = $this->input->post('estado');
         $delivery_date = $this->input->post('delivery_date');
-        $origin        = $this->input->post('origin');
+        $origin        = 0; // sin forma de pago en registro de envío
         $address       = trim($this->input->post('address'));
         $notes         = trim($this->input->post('notes'));
         if ($notes == '') $notes = 'Ninguna';
         $shipping_date = $this->input->post('shipping_date');
+
+        // Dirección automática desde venta / cliente
+        if ($address == '') {
+            $sale_row = $this->db->get_where('sales', array('code' => $sale_code))->row_array();
+            if ($sale_row) {
+                if (!empty($sale_row['delivery'])) $address = $sale_row['delivery'];
+                elseif (!empty($sale_row['address'])) $address = $sale_row['address'];
+                elseif (!empty($sale_row['client_id'])) {
+                    $cli = $this->db->get_where('client', array('client_id' => $sale_row['client_id']))->row();
+                    if ($cli && !empty($cli->address)) $address = $cli->address;
+                }
+            }
+        }
 
         // Viajes: nuevo formato trips[] o un solo viaje legacy
         $trips = $this->input->post('trips');
@@ -5221,7 +5234,7 @@ class Crud_model extends CI_Model {
             }
             $t['items'] = $items;
             $t['cost'] = isset($t['cost']) ? floatval($t['cost']) : 0;
-            $t['cost_extra'] = isset($t['cost_extra']) ? floatval($t['cost_extra']) : 0;
+            $t['cost_extra'] = 0;
             $normalized[] = $t;
         }
         if (empty($normalized)) {
@@ -5246,10 +5259,10 @@ class Crud_model extends CI_Model {
         foreach ($normalized as $trip) {
             $responsable = $trip['responsable'];
             $transporte  = $trip['transporte'];
+            // cost = flete asignado al camión; sin costo adicional ni egreso de caja
             $cost        = isset($trip['cost']) ? floatval($trip['cost']) : 0;
-            $cost_extra  = isset($trip['cost_extra']) ? floatval($trip['cost_extra']) : 0;
-            $total       = isset($trip['total']) ? floatval($trip['total']) : ($cost + $cost_extra);
-            if ($total <= 0) $total = $cost + $cost_extra;
+            $cost_extra  = 0;
+            $total       = $cost;
             $code        = !empty($trip['code']) ? $trip['code'] : $this->getCodeEntrega();
 
             $datser = array();
@@ -5282,51 +5295,18 @@ class Crud_model extends CI_Model {
                 }
             }
 
-            $detalles = 'Servicio de entrega parcial de productos (venta '.$sale_code.'), costo total: '.$moneda.number_format($total,2,'.',',').', costo inicial: '.$moneda.number_format($cost,2,'.',',').', extra: '.$moneda.number_format($cost_extra,2,'.',',').'. Nota: '.$notes;
+            $detalles = 'Entrega parcial (venta '.$sale_code.'), flete camión: '.$moneda.number_format($cost,2,'.',',').'. Nota: '.$notes;
 
             $datser['date']           = $delivery_date;
-            $datser['payment_method'] = $origin;
-            if ($origin != 0) {
-                $datser['account_bank_id'] = $this->input->post('account_bank');
-            } else {
-                $datser['account_bank_id'] = $this->db->get_where('account_bank', array('bank_id'=>0, 'branch_id'=>$branch_id, 'status'=> 1))->row()->account_bank_id;
-            }
+            $datser['payment_method'] = 0;
+            $caja = $this->db->get_where('account_bank', array('bank_id'=>0, 'branch_id'=>$branch_id, 'status'=> 1))->row();
+            $datser['account_bank_id'] = $caja ? $caja->account_bank_id : 0;
             $datser['price']         = $total;
             $datser['place_service'] = $address;
             $datser['responsable']   = $responsable;
             $datser['details']       = $detalles;
             $this->db->insert('service_transport', $datser);
             $service_id = $this->db->insert_id();
-
-            if ($total > 0) {
-                $datexp = array();
-                $datexp['date']          = $delivery_date;
-                $datexp['week']          = date('W', strtotime($delivery_date));
-                $datexp['month']         = date('m', strtotime($delivery_date));
-                $datexp['year']          = date('Y', strtotime($delivery_date));
-                $datexp['amount']        = $total;
-                $datexp['responsable']   = $responsable;
-                $datexp['provider']      = "Entrega de productos";
-                if ($origin == 0) {
-                    $datexp['origin'] = $origin;
-                    $cuenta = $this->db->get_where('account_bank', array('bank_id' => 0,'branch_id' => $branch_id,'status'=> 1))->row_array();
-                } else {
-                    $datexp['origin'] = $this->input->post('account_bank');
-                    $cuenta = $this->db->get_where('account_bank', array('account_bank_id' => $this->input->post('account_bank')))->row_array();
-                }
-                $datexp['saldo_inicial'] = $cuenta['current_balance'];
-                $saldo = $cuenta['current_balance'] - $total;
-                $datexp['nuevo_saldo'] = $saldo;
-                $this->db->where('account_bank_id', $cuenta['account_bank_id'])->update('account_bank', array('current_balance' => $saldo));
-                $datexp['details']         = $detalles;
-                $datexp['datetime']        = $datetime;
-                $datexp['admin_id']        = $this->session->userdata('login_user_id');
-                $datexp['branch_id']       = $branch_id;
-                $datexp['reference_id']    = $code;
-                $datexp['table_reference'] = 'delivery';
-                $datexp['status']          = 1;
-                $this->db->insert('expense', $datexp);
-            }
 
             $data = array();
             $data['estado'] = ($estado == "entregado") ? 2 : 1;
@@ -5338,7 +5318,7 @@ class Crud_model extends CI_Model {
             $data['fecha_asignada'] = $shipping_date ? date("Y-m-d", strtotime($shipping_date)) : date('Y-m-d');
             $data['fecha_entrega']  = $delivery_date;
             $data['cost']           = $cost;
-            $data['cost_extra']     = $cost_extra;
+            $data['cost_extra']     = 0;
             $data['total']          = $total;
             $data['address']        = $address;
             $data['notes']          = $notes;
