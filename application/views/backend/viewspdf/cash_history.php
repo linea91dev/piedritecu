@@ -12,8 +12,12 @@
             table.grid th { background:#eee; font-style:italic; }
             .right { text-align:right; }
             .muted { color:#666; }
-            .corte-box { border:1px solid #000; padding:8px; margin:12px 0; page-break-inside:avoid; }
+            /* Sin page-break-inside:avoid ni caja con borde completo: mPDF deja hojas en blanco */
+            .corte-box { border-top:2px solid #000; padding:8px 0 4px; margin:10px 0 6px; page-break-inside:auto; }
+            .corte-box-title { font-size:12px; font-weight:bold; margin:0 0 6px; page-break-after:avoid; }
             .tot-line { font-size:10px; margin:2px 0; }
+            thead { display: table-header-group; }
+            tr { page-break-inside: avoid; }
         </style>
     </head>
     <?php
@@ -161,8 +165,8 @@
             $hora = !empty($corte->time_close) ? date('h:i A', strtotime($corte->time_close)) : '';
         ?>
         <div class="corte-box">
-            <p style="margin:0 0 6px; font-size:12px;">
-                <b>Corte #<?php echo ($idx + 1);?></b> —
+            <p class="corte-box-title">
+                Corte #<?php echo ($idx + 1);?> —
                 <?php echo $this->crud_model->getName('admin', $corte->user_id);?> —
                 <?php echo $fecha.($hora ? ' '.$hora : '');?>
             </p>
