@@ -13889,6 +13889,15 @@ function new_change()
         $this->load->library('M_pdf');
         $mpdf = new mPDF('utf-8', 'A4');
         $mpdf->packTableData = true;
+        // mode 2 (HTML only) dumps <style> as visible text; parse CSS separately
+        $css = '';
+        if (preg_match('/<style[^>]*>(.*?)<\/style>/is', $html, $m)) {
+            $css = trim($m[1]);
+            $html = preg_replace('/<style[^>]*>.*?<\/style>/is', '', $html);
+        }
+        if ($css !== '') {
+            $mpdf->WriteHTML($css, 1);
+        }
         $mpdf->WriteHTML($html, 2);
         $mpdf->Output($pdfFilePath, "I");
     }
