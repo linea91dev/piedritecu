@@ -504,7 +504,6 @@ class Admin extends CI_Controller
     {
         $this->admin_login();
         $this->crud_model->ensure_product_code_alt_column();
-        $this->crud_model->ensure_product_condition_column();
         //$this->ver_permisos('crear_productos');
         if($param1 == 'create')
         {
@@ -871,7 +870,6 @@ class Admin extends CI_Controller
 
         //$this->ver_permisos('editar_productos');
         $this->crud_model->ensure_product_code_alt_column();
-        $this->crud_model->ensure_product_condition_column();
         
         $page_data['ID']         = $param1;
         $page_data['page_name']  = 'producto_edit';
@@ -3269,7 +3267,6 @@ class Admin extends CI_Controller
     {
         $this->admin_login();
         $this->crud_model->ensure_product_code_alt_column();
-        $this->crud_model->ensure_product_condition_column();
         
         if ($this->session->userdata('login_user_type') == 2 && $this->session->userdata('login_user_id') != '45') {
             redirect(base_url(), 'refresh');
@@ -10536,7 +10533,6 @@ if($currentTime <= json_decode($payload)->exp){
                 else
                 {
                     $this->crud_model->ensure_product_code_alt_column();
-                    $this->crud_model->ensure_product_condition_column();
                     return $this->tables_model->get_inventario();    
                 }
             }

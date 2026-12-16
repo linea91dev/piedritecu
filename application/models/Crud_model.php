@@ -8351,11 +8351,9 @@ function new_change()
         }
 
         $this->ensure_product_code_alt_column();
-        $this->ensure_product_condition_column();
         $data['name']               = $this->input->post('name');
         $data['code']               = $codigo;
         $data['code_alt']           = trim((string)$this->input->post('code_alt'));
-        $data['product_condition']  = $this->normalize_product_condition($this->input->post('product_condition'));
         $data['alert']              = $this->input->post('alert');
         $data['presentation']       = $this->input->post('selected_caja');
         $data['weight']             = $this->input->post('weight');
@@ -8468,13 +8466,11 @@ function new_change()
         }
         
         $this->ensure_product_code_alt_column();
-        $this->ensure_product_condition_column();
         $data['class_product_id'] = $this->input->post('class_product_id');
         $data['type_product_id'] = $this->input->post('type_product_id');
         $data['name']               = $this->input->post('name');
         $data['code']               = $this->input->post('code');
         $data['code_alt']           = trim((string)$this->input->post('code_alt'));
-        $data['product_condition']  = $this->normalize_product_condition($this->input->post('product_condition'));
         $data['precio_mayorista']   = $this->input->post('may');
         $data['precio_ferretero']   = $this->input->post('ferretero');
         $provider_ids               = $this->resolve_product_providers_from_post();
@@ -8515,24 +8511,6 @@ function new_change()
             $this->db->query("ALTER TABLE `products` ADD COLUMN `code_alt` VARCHAR(60) NULL DEFAULT NULL AFTER `code`");
             $this->db->query("ALTER TABLE `products` ADD INDEX `idx_products_code_alt` (`code_alt`)");
         }
-    }
-
-    /** Identificador Nuevo / Usado en productos. */
-    function ensure_product_condition_column()
-    {
-        static $checked = false;
-        if ($checked) return;
-        $checked = true;
-        if ($this->db->table_exists('products') && !$this->db->field_exists('product_condition', 'products')) {
-            $this->db->query("ALTER TABLE `products` ADD COLUMN `product_condition` VARCHAR(20) NOT NULL DEFAULT 'nuevo' AFTER `code_alt`");
-            $this->db->query("ALTER TABLE `products` ADD INDEX `idx_products_condition` (`product_condition`)");
-        }
-    }
-
-    function normalize_product_condition($value)
-    {
-        $value = strtolower(trim((string)$value));
-        return ($value === 'usado') ? 'usado' : 'nuevo';
     }
 
     function ensure_sales_credit_days_columns()

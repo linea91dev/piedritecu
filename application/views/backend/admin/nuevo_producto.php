@@ -82,17 +82,6 @@
                                     <small class="text-muted">Opcional. Otro código para búsqueda o referencia.</small>
                                 </div>
                             </div>
-                            <div class="col-sm-4">
-                                <div class="form-group">
-                                    <label>Condición <span class="text-danger">*</span></label>
-                                    <div class="input-group">
-                                        <select class="form-control" name="product_condition" required>
-                                            <option value="nuevo" selected>Nuevo</option>
-                                            <option value="usado">Usado</option>
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
                             <div class="col-sm-6">
                                 <div class="form-group">
                                     <label>Clase de producto <span class="text-danger">*</span></label>

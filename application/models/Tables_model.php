@@ -1643,13 +1643,7 @@ class Tables_model extends CI_Model
                 $sub_array[] = $n++;  
                 $sub_array[] = $row->code;
                 $sub_array[] = !empty($row->code_alt) ? $row->code_alt : '';
-                $sub_array[] = $row->name;
-                $cond = (isset($row->product_condition) && $row->product_condition === 'usado') ? 'usado' : 'nuevo';
-                if ($cond === 'usado') {
-                    $sub_array[] = '<span class="label label-lg font-weight-bold label-light-warning label-inline">Usado</span>';
-                } else {
-                    $sub_array[] = '<span class="label label-lg font-weight-bold label-light-success label-inline">Nuevo</span>';
-                }
+                $sub_array[] = $row->name;  
                 $sub_array[] = '<div class="d-flex flex-shrink-0">&nbsp;
                     <a href="'.base_url().'admin/producto_detalle/'.$row->products_id.'" data-toggle="tooltip" data-original-title="Movimiento del producto" class="btn btn-icon btn-bg-light btn-active-color-info btn-sm">
                         <span class="svg-icon svg-icon-primary svg-icon-2x">
@@ -1794,7 +1788,6 @@ class Tables_model extends CI_Model
            $this->db->like("name", $_POST["search"]["value"]);
            $this->db->or_like("code", $_POST["search"]["value"]);
            $this->db->or_like("code_alt", $_POST["search"]["value"]);
-           $this->db->or_like("product_condition", $_POST["search"]["value"]);
            $this->db->group_end();
        }  
        if(isset($_POST["order"]))  
