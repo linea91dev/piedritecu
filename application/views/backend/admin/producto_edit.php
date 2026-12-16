@@ -90,6 +90,18 @@
                             </div>
                             <div class="col-sm-6">
                                 <div class="form-group">
+                                    <label>Condición <span class="text-danger">*</span></label>
+                                    <?php $cond = isset($row['product_condition']) ? $row['product_condition'] : 'nuevo'; ?>
+                                    <div class="input-group">
+                                        <select class="form-control" name="product_condition" required>
+                                            <option value="nuevo" <?php echo ($cond === 'nuevo') ? 'selected' : '';?>>Nuevo</option>
+                                            <option value="usado" <?php echo ($cond === 'usado') ? 'selected' : '';?>>Usado</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-sm-6">
+                                <div class="form-group">
                                     <label>Clase de producto <span class="text-danger">*</span></label>
                                     <div class="input-group">
                                         <select class="form-control" name='class_product_id'  required >

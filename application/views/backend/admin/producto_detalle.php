@@ -41,7 +41,15 @@ $branchid= $this->session->userdata('branch_id');?>
                                 <div class="col-xxl-7 pl-xxl-11">
 
                                     <h2 class="font-weight-bolder text-dark mb-7" style="font-size: 32px;">
-                                         <?php echo $product->name.'('.$product->code.')';?> 
+                                         <?php echo $product->name.'('.$product->code.')';?>
+                                         <?php
+                                            $cond = (isset($product->product_condition) && $product->product_condition === 'usado') ? 'usado' : 'nuevo';
+                                            if ($cond === 'usado') {
+                                                echo ' <span class="label label-lg font-weight-bold label-light-warning label-inline">Usado</span>';
+                                            } else {
+                                                echo ' <span class="label label-lg font-weight-bold label-light-success label-inline">Nuevo</span>';
+                                            }
+                                         ?>
                                     </h2>
 
                                     <?php

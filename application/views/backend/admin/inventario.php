@@ -113,6 +113,7 @@ $tipo = $this->session->userdata('login_user_type');
                                     <th>Código</th>
                                     <th>Código alterno</th>
                                     <th>Producto</th>
+                                    <th>Condición</th>
                                     <th>Acciones</th>
                                     <th style="white-space: nowrap;">Total</th>
                                     <th style="white-space: nowrap;">En tienda</th>
@@ -158,7 +159,7 @@ $tipo = $this->session->userdata('login_user_type');
                },  
                "columnDefs":[  
                     {  
-                         "targets":[0, 4, 5, 6],  
+                         "targets":[0, 5, 6, 7],  
                          "orderable":false,  
                     },  
                ],  
